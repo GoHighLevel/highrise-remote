@@ -20,10 +20,30 @@ function appOrigin(): string {
   return origin
 }
 
-function backendUrl(path: string): string {
+const SDK_DIR = '/__sdk/'
+
+/**
+ * The app's base URL: the folder that holds `__sdk/`, read from the worker's own URL (`<base>__sdk/worker.js`). An app
+ * served at the root gets `https://app.example/`; behind a path-prefixed proxy (`/vibe/preview/projects/<id>/__sdk/…`)
+ * it gets that prefix, so `/auth/sso` and `/api/*` stay inside the app.
+ */
+export function appBase(): string {
   const origin = appOrigin()
-  const url = new URL(path, origin)
-  if (url.origin !== origin) throw new Error(`auth.fetch only calls the app's own backend, not ${url.origin}`)
+  const href: unknown = (globalThis as { location?: { href?: unknown } }).location?.href
+  if (typeof href === 'string') {
+    const url = new URL(href)
+    const at = url.pathname.indexOf(SDK_DIR)
+    if (url.origin === origin && at !== -1) return `${origin}${url.pathname.slice(0, at + 1)}`
+  }
+  return `${origin}/`
+}
+
+/** `path` (`/api/items` or `api/items`) resolved under the app base. Anything outside the base is refused. */
+function backendUrl(path: string): string {
+  const base = appBase()
+  // '/api' is app-relative; '//host/api' stays protocol-relative and is refused below.
+  const url = new URL(/^\/(?!\/)/.test(path) ? `.${path}` : path, base)
+  if (!url.href.startsWith(base)) throw new Error(`auth.fetch only calls the app's own backend, outside the app base ${base}: ${url.origin}${url.pathname}`)
   return url.href
 }
 
@@ -81,7 +101,7 @@ export const auth = {
   },
 
   /**
-   * Signs in to the app's own backend: posts `{ ssoPayload }` to `/auth/sso` and keeps the returned session
+   * Signs in to the app's own backend: posts `{ ssoPayload }` to `<app base>/auth/sso` and keeps the returned session
    * (`{ token, expiresIn }`) in memory. Resolves to the session token. Calls made while a session is valid reuse it.
    *
    * @example
@@ -99,7 +119,8 @@ export const auth = {
 
   /**
    * `fetch` for the app's own backend: same origin only, signed in first, with the session as a Bearer token.
-   * `path` is a path such as `/api/items`; URLs to other origins are refused.
+   * `path` is a path such as `/api/items`, resolved under the app base (the folder that holds `__sdk/`, so it also works
+   * behind a path-prefixed proxy); URLs outside the app base are refused.
    *
    * @example
    * ```ts

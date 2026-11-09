@@ -26,6 +26,31 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
+describe('app base behind a path prefix', () => {
+  const PREFIXED = `${ORIGIN}/vibe/preview/projects/p1`
+
+  it('signs in and calls the backend under the folder that holds __sdk/', async () => {
+    vi.stubGlobal('location', { origin: ORIGIN, href: `${PREFIXED}/__sdk/worker.js` })
+    fetchMock.mockResolvedValueOnce(json({ token: 't1', expiresIn: 600 })).mockResolvedValueOnce(json({ ok: true }))
+    await auth.fetch('/api/items')
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([`${PREFIXED}/auth/sso`, `${PREFIXED}/api/items`])
+  })
+
+  it('keeps root paths when the sandbox is served at /__sdk/sandbox', async () => {
+    vi.stubGlobal('location', { origin: ORIGIN, href: `${ORIGIN}/__sdk/worker.js?v=1` })
+    fetchMock.mockResolvedValueOnce(json({ token: 't1' })).mockResolvedValueOnce(json({}))
+    await auth.fetch('api/items?q=1')
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([`${ORIGIN}/auth/sso`, `${ORIGIN}/api/items?q=1`])
+  })
+
+  it('refuses paths that leave the app base, which may belong to another app behind the same proxy', async () => {
+    vi.stubGlobal('location', { origin: ORIGIN, href: `${PREFIXED}/__sdk/worker.js` })
+    await expect(auth.fetch('/../p2/api/items')).rejects.toThrow(/outside the app/)
+    await expect(auth.fetch(`${ORIGIN}/vibe/preview/projects/p2/api`)).rejects.toThrow(/outside the app/)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+})
+
 describe('auth.getUserData', () => {
   it('returns the CRM SSO payload from the host', async () => {
     await expect(auth.getUserData()).resolves.toBe('sso-payload')
