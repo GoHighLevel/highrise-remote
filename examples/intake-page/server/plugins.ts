@@ -1,7 +1,7 @@
 // Vite plugins for the example only: the stand-in backend, and a test switch that fakes the guest's contract version.
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Connect, Plugin } from 'vite'
-import { BACKEND_PATHS, createBackend, type Backend } from './backend'
+import { BACKEND_PATHS, createBackend, type Backend } from './backend.ts'
 
 const MAX_BODY_BYTES = 64 * 1024
 
