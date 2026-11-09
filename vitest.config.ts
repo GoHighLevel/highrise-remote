@@ -2,7 +2,7 @@ import { defineConfig } from 'vitest/config'
 
 export default defineConfig({
   test: {
-    include: ['src/**/*.spec.ts'],
+    include: ['src/**/*.spec.ts', 'scripts/**/*.spec.ts'],
     server: {
       deps: {
         // The contract's dist uses extensionless relative imports, which Node's ESM loader rejects; let Vite resolve it.

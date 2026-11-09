@@ -10,7 +10,17 @@ export interface RouterDriver {
 
 let driver: RouterDriver | null = null
 
-/** Framework entries only: makes `driver` the active router. Returns a function that removes it again. */
+/**
+ * Framework entries only: makes `driver` the active router behind `navigation`. Returns a function that removes it
+ * again (only if it is still the active one).
+ *
+ * @example
+ * ```ts
+ * const release = setRouterDriver({ push: (path) => router.push(path), current: () => router.path })
+ * // on unmount
+ * release()
+ * ```
+ */
 export function setRouterDriver(next: RouterDriver | null): () => void {
   driver = next
   return () => {

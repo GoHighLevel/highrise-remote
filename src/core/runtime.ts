@@ -94,6 +94,19 @@ function messageOf(error: unknown): string {
 /**
  * Starts the guest side of the sandbox channel: defines the remote elements and exports `render`, `unmount`,
  * `updateContext` and `navigate` to the host. Framework entries call it (see `createRemoteApp`); apps do not.
+ *
+ * @example
+ * ```ts
+ * // A minimal framework entry: mount by appending remote elements to the root.
+ * startRemoteRuntime({
+ *   mount(root) {
+ *     const text = document.createElement('hl-text')
+ *     text.textContent = 'Hello from the worker'
+ *     root.append(text)
+ *     return { unmount: () => text.remove() }
+ *   },
+ * })
+ * ```
  */
 export function startRemoteRuntime(adapter: RemoteAppAdapter, options: StartRuntimeOptions = {}): RemoteRuntime {
   if (running) throw new Error('The remote runtime is already running: call createRemoteApp once per worker')

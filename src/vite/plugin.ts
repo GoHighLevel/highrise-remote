@@ -10,7 +10,14 @@ import { build, type InlineConfig, type Plugin, type PluginOption, type Resolved
 import { isRemoteElementTag } from './tags'
 import { RELAY_SCRIPT } from './relayScript.generated'
 
-/** Folder of the sandbox files, relative to the build output and the dev server root. */
+/**
+ * Folder of the sandbox files, relative to the build output and the dev server root.
+ *
+ * @example
+ * ```ts
+ * const sandboxUrl = new URL(`/${SANDBOX_DIR}/sandbox`, appUrl) // https://<app>/__sdk/sandbox
+ * ```
+ */
 export const SANDBOX_DIR = '__sdk'
 /** Id of the generated worker entry module (polyfill first, then the app entry). */
 export const WORKER_ENTRY_ID = 'highrise-remote:worker-entry'
