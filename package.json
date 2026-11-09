@@ -22,6 +22,20 @@
       "import": "./dist/vite.js"
     }
   },
+  "types": "./dist/types/index.d.ts",
+  "typesVersions": {
+    "*": {
+      "vue": [
+        "./dist/types/vue/index.d.ts"
+      ],
+      "vue/i18n": [
+        "./dist/types/vue/i18n.d.ts"
+      ],
+      "vite": [
+        "./dist/types/vite/index.d.ts"
+      ]
+    }
+  },
   "files": [
     "dist"
   ],
