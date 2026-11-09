@@ -1,6 +1,6 @@
 import '@remote-dom/core/polyfill'
 import { CONTRACT_VERSION, parseRenderResult } from '@gohighlevel/highrise-remote-contract'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 import { getContext } from './context'
 import { createFakeHost, TEST_CONTEXT, type FakeHost } from './host.test-utils'
 import { describeTree, flush } from './receiver.test-utils'
@@ -17,6 +17,13 @@ interface Harness {
 }
 
 let current: Harness | null = null
+let warn: MockInstance<typeof console.warn>
+
+const warnings = () => warn.mock.calls.map((call) => String(call[0]))
+
+beforeEach(() => {
+  warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+})
 
 function setup(overrides: Partial<RemoteAppAdapter> = {}): Harness {
   const mounts: Harness['mounts'] = []
@@ -45,6 +52,7 @@ function setup(overrides: Partial<RemoteAppAdapter> = {}): Harness {
 }
 
 afterEach(async () => {
+  warn.mockRestore()
   await current?.runtime.stop()
   current?.host.close()
   current = null
@@ -62,14 +70,15 @@ describe('startRemoteRuntime', () => {
     expect(describeTree(result.receiver.root)).toBe('hl-card{"Body"}')
   })
 
-  it('takes the contract version the host announces for host.supports', async () => {
+  it('takes what the host announces for host.supports', async () => {
     const { host } = setup()
-    await host.render({ contractVersion: '1.3.0' })
+    await host.render({ host: { contractVersion: '1.3.0', supportedTags: ['hl-button'] } })
     expect(remoteHost.contractVersion).toBe('1.3.0')
     expect(remoteHost.supports('hl-button')).toBe(true)
-    await host.render({ contractVersion: undefined })
+    expect(remoteHost.supports('hl-modal')).toBe(false)
+    await host.render({ host: undefined })
     expect(remoteHost.supports('hl-button')).toBe(false)
-    expect(host.logs.some((line) => line.includes('contract version'))).toBe(true)
+    expect(warnings().some((line) => line.includes('did not announce'))).toBe(true)
   })
 
   it('stores the context after checking it against the contract', async () => {
@@ -117,7 +126,7 @@ describe('startRemoteRuntime', () => {
     await host.render({ route: '/today?tab=1' })
     await host.render({ route: 'https://evil.example/' })
     expect(mounts.map((mount) => mount.options.initialPath)).toEqual(['/today?tab=1', undefined])
-    expect(host.logs.some((line) => line.includes('route'))).toBe(true)
+    expect(warnings().some((line) => line.includes('route'))).toBe(true)
   })
 
   it('navigates a root only to in-app paths', async () => {
@@ -140,16 +149,21 @@ describe('startRemoteRuntime', () => {
     expect(host.routes).toEqual(['/today'])
   })
 
-  it('forwards app errors, warnings and wire issues to the host as plain text', async () => {
+  it('forwards app errors and dropped values to the host as plain text, once per issue', async () => {
     const { host, mounts } = setup()
     await host.render()
     mounts[0]?.options.reportError(new Error('render failed'), 'render function')
     mounts[0]?.options.reportError('just text')
     mounts[0]?.options.log('a warning')
     toWireValue({ onClick: () => undefined })
+    toWireValue({ onClick: () => undefined })
     await flush()
-    expect(host.errors).toEqual(['[render function] render failed', 'just text'])
-    expect(host.logs).toEqual(['a warning', '[wire] value.onClick: function dropped (send data and listen to an event instead)'])
+    expect(host.errors).toEqual([
+      '[render function] render failed',
+      'just text',
+      '[wire] value.onClick: function dropped (send data and listen to an event instead)',
+    ])
+    expect(warnings()).toEqual(['[highrise-remote] a warning'])
   })
 
   it('unmounts every root on stop and refuses a second start', async () => {

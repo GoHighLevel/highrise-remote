@@ -11,7 +11,7 @@ import { disposeAppUtils } from './appUtils'
 import { resetSession } from './auth'
 import { defineRemoteElements, type DefineRemoteElementsOptions } from './elements'
 import { hostBridge, setHostBridge, type HostBridge } from './host'
-import { setHostContractVersion } from './supports'
+import { setHostAnnouncement } from './supports'
 import { configureWire, type WireAdapter } from './wire'
 
 /**
@@ -19,16 +19,16 @@ import { configureWire, type WireAdapter } from './wire'
  * Mirrors the host package's guest API; see the README section "Protocol".
  */
 export interface HostRenderApi {
-  /** The contract version the host renders (`CONTRACT_VERSION` in the host's bundle). */
-  readonly contractVersion?: unknown
+  /** What the host renders: `{ contractVersion, supportedTags }` (`HostAnnouncement`), used by `host.supports`. */
+  readonly host?: unknown
   /** CRM facts for the app, checked with the contract's `parseRemoteContext`. */
   readonly context: unknown
   /** Pages: the in-app path to open first, from the CRM URL. */
   readonly route?: unknown
   /** Pages: told after every in-app navigation so the host can update the CRM URL. */
   onRouteChange?(path: string): unknown
+  /** Errors the app caught (render errors, values the wire guard dropped). The host reports them as guest errors. */
   reportError?(message: string): unknown
-  log?(message: string): unknown
   /** Host functions behind `auth` and `appUtils`. Absent for cards without a backend. */
   readonly bridge?: HostBridge
 }
@@ -49,6 +49,7 @@ export interface MountOptions {
   onRouteChange(path: string): void
   /** Call with any error the framework catches while rendering. */
   reportError(error: unknown, info?: string): void
+  /** Development notes (framework warnings). Stays in the worker console; the host does not receive them. */
   log(message: string): void
 }
 
@@ -117,9 +118,20 @@ export function startRemoteRuntime(adapter: RemoteAppAdapter, options: StartRunt
   let nextRootId = 1
   let host: HostRenderApi | null = null
 
-  const log = (message: string) => void host?.log?.(message)
+  // The host protocol has no log channel: notes stay in the worker console, which only developers see.
+  const log = (message: string) => console.warn(`[highrise-remote] ${message}`)
+  // Dropped values are app bugs the developer must see, so they go to the host once per path and problem.
+  const reportedIssues = new Set<string>()
   defineRemoteElements(adapter.decorateElement ? { decorate: adapter.decorateElement } : {})
-  configureWire({ ...adapter.wire, report: (issue) => log(`[wire] ${issue.path}: ${issue.problem}`) })
+  configureWire({
+    ...adapter.wire,
+    report: (issue) => {
+      const message = `[wire] ${issue.path}: ${issue.problem}`
+      if (reportedIssues.has(message)) return
+      reportedIssues.add(message)
+      void host?.reportError?.(message)
+    },
+  })
 
   const exports: GuestExports = {
     async render(connection, api) {
@@ -127,8 +139,8 @@ export function startRemoteRuntime(adapter: RemoteAppAdapter, options: StartRunt
       host = api
       if (api.bridge !== hostBridge()) resetSession()
       setHostBridge(api.bridge)
-      setHostContractVersion(api.contractVersion)
-      if (api.contractVersion === undefined) log('The host did not announce its contract version; host.supports() is false')
+      setHostAnnouncement(api.host)
+      if (api.host === undefined) log('The host did not announce what it supports; host.supports() is false')
       let initialPath: string | undefined
       if (api.route !== undefined) {
         const route = parseRoutePath(api.route)
@@ -201,7 +213,8 @@ export function startRemoteRuntime(adapter: RemoteAppAdapter, options: StartRunt
       resetContext()
       resetSession()
       setHostBridge(undefined)
-      setHostContractVersion(undefined)
+      setHostAnnouncement(undefined)
+      reportedIssues.clear()
       host = null
       running = false
     },

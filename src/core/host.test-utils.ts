@@ -16,7 +16,6 @@ export function portTarget(port: MessagePort): ThreadMessageTarget {
 
 export interface FakeHost {
   readonly guest: Thread<GuestExports>['imports']
-  readonly logs: string[]
   readonly errors: string[]
   readonly routes: string[]
   render(api?: Partial<HostRenderApi>): Promise<{ receiver: RemoteReceiver; rootId: number; contractVersion: string }>
@@ -30,20 +29,17 @@ export function createFakeHost(start: (target: ThreadMessageTarget) => void): Fa
   const channel = new MessageChannel()
   start(portTarget(channel.port2))
   const thread = new Thread<GuestExports>(portTarget(channel.port1))
-  const logs: string[] = []
   const errors: string[] = []
   const routes: string[] = []
   return {
     guest: thread.imports,
-    logs,
     errors,
     routes,
     async render(api = {}) {
       const receiver = new RemoteReceiver()
       const result = await thread.imports.render(receiver.connection, {
-        contractVersion: '1.0.0',
+        host: { contractVersion: '1.0.0', supportedTags: ['hl-card', 'hl-button', 'hl-text'] },
         context: TEST_CONTEXT,
-        log: (message: string) => logs.push(message),
         reportError: (message: string) => errors.push(message),
         onRouteChange: (path: string) => routes.push(path),
         ...api,

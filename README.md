@@ -190,7 +190,7 @@ Everything is imported from `@gohighlevel/highrise-remote/vue`.
 | `appUtils.openCrmPage({ name, params?, query? })` | Opens a CRM page by route name (only names the CRM allows). |
 | `appUtils.storage` | `getData`, `setData`, `remove`, `keys`, `clear`, `getCookie`, `setCookie`: small storage kept by the CRM per app, location and user. |
 | `navigation.push(path)`, `navigation.current` | Moves between your app's own routes. |
-| `host.supports(tag)`, `host.contractVersion` | Whether the CRM that renders the app knows a tag. |
+| `host.supports(tag)`, `host.contractVersion` | Whether the CRM that renders the app renders a tag (it must announce the tag and accept this app's contract version). |
 | `getContext()`, `onContextChange(listener)`, `toWireValue(value)` | Framework-neutral helpers, also in the core entry `@gohighlevel/highrise-remote`. |
 
 Errors from CRM calls arrive as plain `Error`s with only `name` and `message`.
@@ -225,9 +225,10 @@ For host implementers (`@gohighlevel/highrise-remote-host`).
 
 1. The host posts `{ type: 'highrise-remote:init' }` (`INIT_MESSAGE`) with one `MessagePort` to the sandbox frame, addressed to the app origin. The relay accepts it only from `window.parent` (and, when set, from `hostOrigins`), validates it with `parseSandboxInitMessage`, refuses a `guestUrl`, and starts `./worker.js` as a module worker. Failures go to the parent as `{ type: 'highrise-remote:error', message }` (`ERROR_MESSAGE`), addressed to the init message's origin.
 2. The relay copies messages between the port and the worker. Over that port, `@quilted/threads` connects the host to the worker's exports:
-   - `render(connection, api)` resolves to `{ rootId, contractVersion }` (`RenderResult`, `contractVersion` is the guest's `CONTRACT_VERSION`). `api` is `HostRenderApi`: `contractVersion` (the host's, used by `host.supports`), `context` (checked with `parseRemoteContext`), `route?` (checked with `parseRoutePath`), `onRouteChange?(path)`, `reportError?(message)`, `log?(message)` and `bridge?: { getUserData?(), appUtils? }` (`HostBridge`, `AppUtilsHostApi`).
+   - `render(connection, api)` resolves to `{ rootId, contractVersion }` (`RenderResult`; `contractVersion` is the guest's `CONTRACT_VERSION`, and the host decides compatibility). `api` is `HostRenderApi`: `context` (checked with `parseRemoteContext`), `host: { contractVersion, supportedTags }` (`HostAnnouncement`, used by `host.supports`), `bridge?: { getUserData?(), appUtils? }` (`HostBridge`, `AppUtilsHostApi`), `route?` (checked with `parseRoutePath`), `onRouteChange?(path)` and `reportError?(message)`.
    - `unmount(rootId)`, `updateContext(patch)` (checked with `parseContextPatch`), `navigate(rootId, path)` (checked with `parseRoutePath`).
 3. Element tree mutations are batched once per tick; remote method calls go straight through.
+4. The guest sends the host only render results, the element tree, route paths and error text: render errors, and values the wire guard dropped (once per path). Framework warnings stay in the worker console.
 
 ## Tag catalogue
 

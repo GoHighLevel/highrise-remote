@@ -1,32 +1,26 @@
-// Feature detection (D6): a guest built against a newer contract minor than the host's may use a tag the host does
-// not know yet. The host drops such elements and reports a violation; `host.supports(tag)` lets the app check first.
-import {
-  CONTRACT_VERSION,
-  checkCompatibility,
-  getElementSpec,
-  parseContractVersion,
-} from '@gohighlevel/highrise-remote-contract'
+// Feature detection (D6): a guest built against a newer contract than the host's, or a host whose registry does not
+// map every tag, would have some elements dropped and reported. `host.supports(tag)` lets the app check first, from
+// what the host announces in `render` (`api.host`: its contract version and the tags it renders).
+import { CONTRACT_VERSION, checkCompatibility, isRemoteTag, parseContractVersion } from '@gohighlevel/highrise-remote-contract'
 
-/** Contract version every tag of contract 1.0 belongs to. Tags added later carry `since` in the contract. */
-const FIRST_VERSION = '1.0.0'
-
-let announced: string | null = null
-
-/** Runtime only: stores the contract version the host announced in `render`. */
-export function setHostContractVersion(version: unknown): void {
-  announced = parseContractVersion(version) ? (version as string) : null
+/** What the host announces in `render` as `api.host`. Mirrors `HostAnnouncement` in the host package. */
+export interface HostAnnouncement {
+  /** The host's contract version (`CONTRACT_VERSION` in the host's bundle). */
+  readonly contractVersion: string
+  /** Contract tags the host renders. */
+  readonly supportedTags: readonly string[]
 }
 
-/**
- * True when a host on `hostVersion` renders a tag added in contract `since`, for a guest built on `guestVersion`.
- * Exported for tests and other framework entries.
- */
-export function tagSupportedBy(guestVersion: string, since: string, hostVersion: string): boolean {
-  const compatibility = checkCompatibility(guestVersion, hostVersion)
-  const added = parseContractVersion(since)
-  const host = parseContractVersion(hostVersion)
-  if (!compatibility.compatible || !added || !host) return false
-  return host.major > added.major || (host.major === added.major && host.minor >= added.minor)
+let announced: { readonly contractVersion: string; readonly tags: ReadonlySet<string> } | null = null
+
+/** Runtime only: stores the host's announcement. Anything malformed counts as no announcement. */
+export function setHostAnnouncement(input: unknown): void {
+  announced = null
+  if (typeof input !== 'object' || input === null) return
+  const { contractVersion, supportedTags } = input as Record<string, unknown>
+  if (!parseContractVersion(contractVersion) || !Array.isArray(supportedTags)) return
+  const tags = supportedTags.filter((tag): tag is string => typeof tag === 'string' && isRemoteTag(tag))
+  announced = { contractVersion: contractVersion as string, tags: new Set(tags) }
 }
 
 /**
@@ -42,17 +36,15 @@ export function tagSupportedBy(guestVersion: string, since: string, hostVersion:
 export const host = {
   /** The contract version the host announced when it rendered the app, or null before that. */
   get contractVersion(): string | null {
-    return announced
+    return announced?.contractVersion ?? null
   },
 
   /**
-   * True when the host renders `tag`. False for tags outside the contract, before the host has rendered the app, and
-   * for tags newer than the host's contract version (the host would drop them).
+   * True when the host renders `tag`: it is a contract tag, the host announced it, and the host accepts this app's
+   * contract version. False before the host has rendered the app.
    */
   supports(tag: string): boolean {
-    const spec = getElementSpec(tag) as { readonly since?: unknown } | undefined
-    if (!spec || announced === null) return false
-    const since = typeof spec.since === 'string' ? spec.since : FIRST_VERSION
-    return tagSupportedBy(CONTRACT_VERSION, since, announced)
+    if (!announced || !isRemoteTag(tag) || !announced.tags.has(tag)) return false
+    return checkCompatibility(CONTRACT_VERSION, announced.contractVersion).compatible
   },
 }
