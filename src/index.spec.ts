@@ -1,0 +1,13 @@
+import * as contract from '@gohighlevel/highrise-remote-contract'
+import { describe, expect, it } from 'vitest'
+import * as sdk from './index'
+
+describe('core entry', () => {
+  it('re-exports the contract the guest was built against', () => {
+    expect(sdk.CONTRACT_VERSION).toBe(contract.CONTRACT_VERSION)
+    expect(sdk.REMOTE_CONTRACT).toBe(contract.REMOTE_CONTRACT)
+    expect(sdk.REMOTE_TAGS).toEqual(contract.REMOTE_TAGS)
+    expect(sdk.isRemoteTag('hl-button')).toBe(true)
+    expect(sdk.isRemoteTag('div')).toBe(false)
+  })
+})
