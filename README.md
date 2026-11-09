@@ -174,6 +174,7 @@ function openContact(event: CustomEvent<Contact>) {
 - `hl-tooltip`, `hl-popover` and `hl-dropdown`: the children are the trigger; tooltip text goes in `content` (or `slot="content"`), popover content in `slot="content"`.
 - Newer tags need a newer CRM HighRise (the catalogue's Since column). Use `host.supports(tag)` before relying on a tag above 0.15.5, and offer a fallback.
 - Notifications and the loading bar are calls, not tags: `ui.notify(...)`, `ui.loadingBar.start()`.
+- Bind booleans: `:disabled="true"`, not a bare `disabled` attribute (that arrives as an empty string and is dropped as the wrong type).
 - Children of a tag go in its default slot; named slots use the `slot` attribute (`<hl-stack slot="footer">`).
 - Call a tag's methods through a template ref: `const modal = ref()` with `<hl-modal ref="modal">`, then `await modal.value.open()`.
 

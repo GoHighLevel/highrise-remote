@@ -1,6 +1,7 @@
 import { createRemoteApp } from '@gohighlevel/highrise-remote/vue'
 import App from './App.vue'
 import IntakePage from './pages/IntakePage.vue'
+import KitchenSinkPage from './pages/KitchenSinkPage.vue'
 import LimitsPage from './pages/LimitsPage.vue'
 import TodayPage from './pages/TodayPage.vue'
 import ViolationPage from './pages/ViolationPage.vue'
@@ -12,5 +13,7 @@ createRemoteApp(App, {
     // Scenario routes for the integration suite: they break the rules on purpose.
     { path: '/scenarios/violation', component: ViolationPage },
     { path: '/scenarios/limits', component: LimitsPage },
+    // Every contract tag once, plus the ui services.
+    { path: '/scenarios/kitchen-sink', component: KitchenSinkPage },
   ],
 })
