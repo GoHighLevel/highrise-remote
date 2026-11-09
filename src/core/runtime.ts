@@ -11,6 +11,7 @@ import { disposeAppUtils } from './appUtils'
 import { resetSession } from './auth'
 import { defineRemoteElements, type DefineRemoteElementsOptions } from './elements'
 import { hostBridge, setHostBridge, type HostBridge } from './host'
+import { setHostContractVersion } from './supports'
 import { configureWire, type WireAdapter } from './wire'
 
 /**
@@ -113,6 +114,8 @@ export function startRemoteRuntime(adapter: RemoteAppAdapter, options: StartRunt
       host = api
       if (api.bridge !== hostBridge()) resetSession()
       setHostBridge(api.bridge)
+      setHostContractVersion(api.contractVersion)
+      if (api.contractVersion === undefined) log('The host did not announce its contract version; host.supports() is false')
       let initialPath: string | undefined
       if (api.route !== undefined) {
         const route = parseRoutePath(api.route)
@@ -185,6 +188,7 @@ export function startRemoteRuntime(adapter: RemoteAppAdapter, options: StartRunt
       resetContext()
       resetSession()
       setHostBridge(undefined)
+      setHostContractVersion(undefined)
       host = null
       running = false
     },

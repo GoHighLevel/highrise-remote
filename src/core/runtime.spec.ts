@@ -5,6 +5,7 @@ import { getContext } from './context'
 import { createFakeHost, TEST_CONTEXT, type FakeHost } from './host.test-utils'
 import { describeTree, flush } from './receiver.test-utils'
 import { startRemoteRuntime, type MountOptions, type RemoteAppAdapter, type RemoteRuntime } from './runtime'
+import { host as remoteHost } from './supports'
 import { toWireValue } from './wire'
 
 interface Harness {
@@ -59,6 +60,16 @@ describe('startRemoteRuntime', () => {
     expect(result.contractVersion).toBe(CONTRACT_VERSION)
     expect(mounts[0]?.root.localName).toBe('remote-root')
     expect(describeTree(result.receiver.root)).toBe('hl-card{"Body"}')
+  })
+
+  it('takes the contract version the host announces for host.supports', async () => {
+    const { host } = setup()
+    await host.render({ contractVersion: '1.3.0' })
+    expect(remoteHost.contractVersion).toBe('1.3.0')
+    expect(remoteHost.supports('hl-button')).toBe(true)
+    await host.render({ contractVersion: undefined })
+    expect(remoteHost.supports('hl-button')).toBe(false)
+    expect(host.logs.some((line) => line.includes('contract version'))).toBe(true)
   })
 
   it('stores the context after checking it against the contract', async () => {

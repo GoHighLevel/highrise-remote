@@ -28,6 +28,7 @@ export {
 export { auth } from './core/auth'
 export type { HostBridge } from './core/host'
 export { getContext, onContextChange, type ContextListener } from './core/context'
+export { host } from './core/supports'
 export { navigation, setRouterDriver, type RouterDriver } from './core/navigation'
 export {
   startRemoteRuntime,
