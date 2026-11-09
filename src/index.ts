@@ -15,9 +15,20 @@ export type {
   RemoteTag,
   RenderResult,
 } from '@gohighlevel/highrise-remote-contract'
+export {
+  appUtils,
+  type AppUtilsHostApi,
+  type CrmPageTarget,
+  type CrmRoute,
+  type CrmRouteEvent,
+  type CurrentCompany,
+  type CurrentLocation,
+  type CurrentUser,
+} from './core/appUtils'
 export { auth } from './core/auth'
 export type { HostBridge } from './core/host'
 export { getContext, onContextChange, type ContextListener } from './core/context'
+export { navigation, setRouterDriver, type RouterDriver } from './core/navigation'
 export {
   startRemoteRuntime,
   type GuestExports,

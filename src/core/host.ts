@@ -1,3 +1,5 @@
+import type { AppUtilsHostApi } from './appUtils'
+
 // What the host handed over at render time: the bridge of host functions (auth, appUtils). One app runs per worker,
 // so the latest render's bridge is the one every call uses.
 
@@ -8,7 +10,8 @@
 export interface HostBridge {
   /** The CRM's SSO payload for this app (what `REQUEST_USER_DATA_RESPONSE` carries in the iframe protocol). */
   getUserData?(): Promise<unknown>
-  readonly appUtils?: unknown
+  /** Host side of `appUtils`. */
+  readonly appUtils?: AppUtilsHostApi
 }
 
 let bridge: HostBridge | undefined

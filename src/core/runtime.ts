@@ -7,6 +7,7 @@ import { Thread, ThreadWebWorker, type ThreadMessageTarget } from '@quilted/thre
 import type { RemoteConnection, RemoteRootElement } from '@remote-dom/core/elements'
 import { createGuestConnection } from './connection'
 import { patchContext, resetContext, setContext } from './context'
+import { disposeAppUtils } from './appUtils'
 import { resetSession } from './auth'
 import { defineRemoteElements, type DefineRemoteElementsOptions } from './elements'
 import { hostBridge, setHostBridge, type HostBridge } from './host'
@@ -176,6 +177,7 @@ export function startRemoteRuntime(adapter: RemoteAppAdapter, options: StartRunt
     async stop() {
       if (controller.signal.aborted) return
       await Promise.all([...roots.keys()].map((rootId) => exports.unmount(rootId)))
+      await disposeAppUtils()
       // Let the last batched mutations reach the host before the thread closes.
       await new Promise((resolve) => setTimeout(resolve, 0))
       controller.abort()
