@@ -13,6 +13,10 @@
       "types": "./dist/types/vue/index.d.ts",
       "import": "./dist/vue.js"
     },
+    "./vue/i18n": {
+      "types": "./dist/types/vue/i18n.d.ts",
+      "import": "./dist/vue-i18n.js"
+    },
     "./vite": {
       "types": "./dist/types/vite/index.d.ts",
       "import": "./dist/vite.js"

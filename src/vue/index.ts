@@ -7,5 +7,5 @@
 import '../core/runtime'
 
 export * from '../index'
-export { context } from './context'
+export { context, formatLocale } from './context'
 export { createRemoteApp, type RemoteApp, type RemoteAppOptions } from './createRemoteApp'

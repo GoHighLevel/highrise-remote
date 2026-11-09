@@ -27,6 +27,7 @@ export default defineConfig({
       entry: {
         index: 'src/index.ts',
         vue: 'src/vue/index.ts',
+        'vue-i18n': 'src/vue/i18n.ts',
         vite: 'src/vite/index.ts',
       },
       formats: ['es'],

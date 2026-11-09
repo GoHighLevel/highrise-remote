@@ -23,3 +23,15 @@ onContextChange((next) => {
  * ```
  */
 export const context: ComputedRef<Readonly<RemoteContext> | null> = computed(() => state.value)
+
+/**
+ * The CRM locale in BCP 47 form (`de-DE`), for `Intl` date and number formatting. Follows locale changes.
+ *
+ * @example
+ * ```ts
+ * import { formatLocale } from '@gohighlevel/highrise-remote/vue'
+ *
+ * const total = new Intl.NumberFormat(formatLocale.value, { style: 'currency', currency: 'USD' }).format(42)
+ * ```
+ */
+export const formatLocale: ComputedRef<string> = computed(() => (state.value?.locale ?? 'en_US').replace(/_/g, '-'))
