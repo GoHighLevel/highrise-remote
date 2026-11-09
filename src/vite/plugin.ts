@@ -1,0 +1,257 @@
+// The Vite plugin for remote apps. Add it next to @vitejs/plugin-vue; it
+// - tells Vue's template compiler that `hl-*` tags and `remote-root` are custom elements (remote elements),
+// - builds the app entry into `__sdk/worker.js`: one self-contained script with the DOM polyfill loaded first,
+// - emits `__sdk/sandbox.html` (the page the CRM loads in a hidden iframe) and `__sdk/relay.js` (its script),
+// - serves the same three files from the dev server.
+import { existsSync } from 'node:fs'
+import { isAbsolute, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { build, type InlineConfig, type Plugin, type PluginOption, type ResolvedConfig } from 'vite'
+import { isRemoteElementTag } from './tags'
+import { RELAY_SCRIPT } from './relayScript.generated'
+
+/** Folder of the sandbox files, relative to the build output and the dev server root. */
+export const SANDBOX_DIR = '__sdk'
+/** Id of the generated worker entry module (polyfill first, then the app entry). */
+export const WORKER_ENTRY_ID = 'highrise-remote:worker-entry'
+
+const RESOLVED_ENTRY_ID = `\0${WORKER_ENTRY_ID}`
+const POLYFILL = '@remote-dom/core/polyfill'
+const DEFAULT_ENTRIES = ['src/main.ts', 'src/main.js']
+/** Marks the nested build that produces worker.js, so that build does not start another one. */
+const WORKER_BUILD_FLAG = 'highriseRemoteWorkerBuild'
+const SANDBOX_CSP = "default-src 'none'; script-src 'self'; worker-src 'self'; connect-src 'none'"
+
+/** Options for {@link highriseRemote}. */
+export interface HighriseRemoteOptions {
+  /** The file that calls `createRemoteApp`, relative to the Vite root. Defaults to `src/main.ts`, then `src/main.js`. */
+  readonly entry?: string
+  /**
+   * CRM origins allowed to start the app (for example `https://app.gohighlevel.com`). The sandbox ignores init
+   * messages from any other parent origin. Empty (the default) accepts any parent; the hosting's
+   * `frame-ancestors` CSP header then decides who can embed the sandbox.
+   */
+  readonly hostOrigins?: readonly string[]
+}
+
+interface VueTemplateOptions {
+  template?: { compilerOptions?: { isCustomElement?: (tag: string) => boolean } & Record<string, unknown> } & Record<string, unknown>
+}
+
+interface VuePluginApi {
+  options?: VueTemplateOptions & Record<string, unknown>
+}
+
+function checkOrigins(origins: readonly string[]): readonly string[] {
+  for (const origin of origins) {
+    let parsed: URL | undefined
+    try {
+      parsed = new URL(origin)
+    } catch (error) {
+      throw new Error(`highriseRemote: hostOrigins must be origins like https://app.gohighlevel.com, not "${origin}"`, {
+        cause: error,
+      })
+    }
+    if (parsed.origin !== origin) {
+      throw new Error(`highriseRemote: hostOrigins must be origins like https://app.gohighlevel.com, not "${origin}"`)
+    }
+  }
+  return origins
+}
+
+function escapeAttribute(value: string): string {
+  return value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')
+}
+
+/** The sandbox page. Its CSP is a meta tag; `frame-ancestors` can only be sent as a header by the hosting. */
+export function sandboxHtml(hostOrigins: readonly string[]): string {
+  const origins = hostOrigins.length ? ` data-host-origins="${escapeAttribute(hostOrigins.join(' '))}"` : ''
+  return `<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="Content-Security-Policy" content="${SANDBOX_CSP}">
+    <title>HighRise remote sandbox</title>
+  </head>
+  <body>
+    <script src="./relay.js"${origins}></script>
+  </body>
+</html>
+`
+}
+
+/** Teaches @vitejs/plugin-vue that remote tags are custom elements, keeping any `isCustomElement` the app set. */
+function patchVuePlugin(config: ResolvedConfig): void {
+  const vuePlugin = config.plugins.find((plugin) => plugin.name === 'vite:vue') as (Plugin & { api?: VuePluginApi }) | undefined
+  const api = vuePlugin?.api
+  if (!api?.options) {
+    config.logger.warn(
+      '[highrise-remote] @vitejs/plugin-vue not found: set template.compilerOptions.isCustomElement for hl-* tags yourself.',
+    )
+    return
+  }
+  const options = api.options
+  const previous = options.template?.compilerOptions?.isCustomElement
+  api.options = {
+    ...options,
+    template: {
+      ...options.template,
+      compilerOptions: {
+        ...options.template?.compilerOptions,
+        isCustomElement: (tag: string) => isRemoteElementTag(tag) || (previous?.(tag) ?? false),
+      },
+    },
+  }
+}
+
+async function flattenPlugins(plugins: PluginOption[] | undefined): Promise<Plugin[]> {
+  const flat: Plugin[] = []
+  for (const item of plugins ?? []) {
+    const value = await item
+    if (Array.isArray(value)) flat.push(...(await flattenPlugins(value)))
+    else if (value) flat.push(value)
+  }
+  return flat
+}
+
+/**
+ * Vite plugin for HighRise remote apps. Add it after `vue()` in `vite.config`:
+ *
+ * @example
+ * ```ts
+ * // vite.config.ts
+ * import vue from '@vitejs/plugin-vue'
+ * import { highriseRemote } from '@gohighlevel/highrise-remote/vite'
+ * import { defineConfig } from 'vite'
+ *
+ * export default defineConfig({
+ *   plugins: [vue(), highriseRemote()],
+ * })
+ * ```
+ *
+ * `vite build` then also writes `dist/__sdk/sandbox.html`, `dist/__sdk/relay.js` and `dist/__sdk/worker.js`, and the
+ * dev server serves them at `/__sdk/*`.
+ */
+export function highriseRemote(options: HighriseRemoteOptions = {}): Plugin {
+  const hostOrigins = checkOrigins(options.hostOrigins ?? [])
+  let config: ResolvedConfig | undefined
+  let entry = ''
+  let isWorkerBuild = false
+  let userPlugins: Plugin[] = []
+
+  const plugin: Plugin = {
+    name: 'highrise-remote',
+
+    async config(userConfig) {
+      isWorkerBuild = (userConfig as Record<string, unknown>)[WORKER_BUILD_FLAG] === true
+      userPlugins = (await flattenPlugins(userConfig.plugins)).filter((item) => item !== plugin)
+    },
+
+    configResolved(resolved) {
+      config = resolved
+      patchVuePlugin(resolved)
+      const candidates = options.entry ? [options.entry] : DEFAULT_ENTRIES
+      const found = candidates.map((file) => (isAbsolute(file) ? file : join(resolved.root, file))).find(existsSync)
+      entry = found ?? ''
+    },
+
+    resolveId(source, importer) {
+      if (source === WORKER_ENTRY_ID) return RESOLVED_ENTRY_ID
+      // Resolve the polyfill from this package, so it is found even when the app's node_modules do not hoist it.
+      if (importer === RESOLVED_ENTRY_ID && source === POLYFILL) {
+        return this.resolve(source, fileURLToPath(import.meta.url), { skipSelf: true })
+      }
+      return null
+    },
+
+    load(id) {
+      if (id !== RESOLVED_ENTRY_ID) return undefined
+      if (!entry) {
+        throw new Error(
+          `highriseRemote: entry ${options.entry ?? DEFAULT_ENTRIES.join(' or ')} not found; pass { entry } to point at the file that calls createRemoteApp`,
+        )
+      }
+      // The polyfill must evaluate before Vue's runtime-dom, which reads `document` when it loads.
+      return `import ${JSON.stringify(POLYFILL)}\nimport ${JSON.stringify(entry)}\n`
+    },
+
+    configureServer(server) {
+      const base = server.config.base
+      server.middlewares.use((request, response, next) => {
+        const path = (request.url ?? '').split('?')[0] ?? ''
+        if (path === `${base}${SANDBOX_DIR}/sandbox` || path === `${base}${SANDBOX_DIR}/sandbox.html`) {
+          response.setHeader('Content-Type', 'text/html; charset=utf-8')
+          response.end(sandboxHtml(hostOrigins))
+          return
+        }
+        if (path === `${base}${SANDBOX_DIR}/relay.js`) {
+          response.setHeader('Content-Type', 'text/javascript; charset=utf-8')
+          response.end(RELAY_SCRIPT)
+          return
+        }
+        if (path === `${base}${SANDBOX_DIR}/worker.js`) {
+          server
+            .transformRequest(WORKER_ENTRY_ID)
+            .then((result) => {
+              if (!result) throw new Error('highriseRemote: the worker entry produced no code')
+              response.setHeader('Content-Type', 'text/javascript; charset=utf-8')
+              response.end(result.code)
+            })
+            .catch(next)
+          return
+        }
+        next()
+      })
+    },
+
+    generateBundle: {
+      // After Vite's own CSS plugin has added the stylesheet to the bundle.
+      order: 'post',
+      handler(_outputOptions, bundle) {
+        if (isWorkerBuild) {
+          // Styles cannot reach the CRM: the host renders HighRise with its own theme.
+          for (const [fileName, item] of Object.entries(bundle)) {
+            if (item.type === 'asset' && fileName.endsWith('.css')) {
+              this.warn(`Dropped ${fileName}: remote apps cannot ship CSS; the CRM styles hl-* elements`)
+              Reflect.deleteProperty(bundle, fileName)
+            }
+          }
+          return
+        }
+        if (config?.command !== 'build' || config.build.ssr) return
+        this.emitFile({ type: 'asset', fileName: `${SANDBOX_DIR}/sandbox.html`, source: sandboxHtml(hostOrigins) })
+        this.emitFile({ type: 'asset', fileName: `${SANDBOX_DIR}/relay.js`, source: RELAY_SCRIPT })
+      },
+    },
+
+    async closeBundle() {
+      if (isWorkerBuild || !config || config.command !== 'build' || config.build.ssr) return
+      if (!entry) this.error(`highriseRemote: entry ${options.entry ?? DEFAULT_ENTRIES.join(' or ')} not found`)
+      const configFile = config.configFile ?? false
+      const fromFile = configFile !== false
+      const workerBuild: InlineConfig & Record<string, unknown> = {
+        [WORKER_BUILD_FLAG]: true,
+        configFile,
+        root: config.root,
+        mode: config.mode,
+        ...(config.logLevel ? { logLevel: config.logLevel } : {}),
+        publicDir: false,
+        plugins: fromFile ? [] : [...userPlugins, highriseRemote(options)],
+        resolve: { alias: config.resolve.alias },
+        define: { 'process.env.NODE_ENV': JSON.stringify(config.isProduction ? 'production' : 'development') },
+        build: {
+          outDir: resolve(config.root, config.build.outDir, SANDBOX_DIR),
+          emptyOutDir: false,
+          copyPublicDir: false,
+          sourcemap: config.build.sourcemap,
+          minify: config.build.minify,
+          target: 'es2022',
+          lib: { entry: WORKER_ENTRY_ID, formats: ['iife'], name: 'highriseRemoteApp', fileName: () => 'worker.js' },
+          rollupOptions: { input: WORKER_ENTRY_ID },
+        },
+      }
+      await build(workerBuild)
+    },
+  }
+  return plugin
+}

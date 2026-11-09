@@ -41,7 +41,8 @@
     "lint": "eslint .",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
-    "prepack": "npm run build"
+    "prepack": "npm run build",
+    "build:relay": "node scripts/build-relay.mjs"
   },
   "dependencies": {
     "@quilted/threads": "~4.1.0",
