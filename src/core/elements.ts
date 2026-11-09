@@ -6,6 +6,7 @@ import {
   RemoteRootElement,
   type RemoteElementPropertyDefinition,
 } from '@remote-dom/core/elements'
+import { wireProperties } from './wire'
 
 /** A class created for one contract tag. */
 export type RemoteElementClass = CustomElementConstructor & { prototype: HTMLElement }
@@ -58,6 +59,7 @@ export function createElementClass(tag: RemoteTag): RemoteElementClass {
     methods: [...spec.methods],
   }) as unknown as RemoteElementClass
   ignoreStyling(elementClass)
+  wireProperties(elementClass, Object.keys(spec.properties))
   return elementClass
 }
 
