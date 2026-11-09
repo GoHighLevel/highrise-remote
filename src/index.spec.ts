@@ -11,3 +11,10 @@ describe('core entry', () => {
     expect(sdk.isRemoteTag('div')).toBe(false)
   })
 })
+
+describe('services', () => {
+  it('exposes ui.notify and the loading bar', () => {
+    expect(typeof sdk.ui.notify).toBe('function')
+    expect(Object.keys(sdk.ui.loadingBar).sort()).toEqual(['error', 'finish', 'start'])
+  })
+})

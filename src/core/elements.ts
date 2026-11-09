@@ -1,6 +1,6 @@
 // Remote elements built from the contract. Each `hl-*` tag becomes a custom element in the worker's polyfilled DOM;
 // setting a declared property, listening to a declared event or calling a declared method crosses to the host.
-import { REMOTE_CONTRACT, REMOTE_TAGS, type RemotePropType, type RemoteTag } from '@gohighlevel/highrise-remote-contract'
+import { REMOTE_CONTRACT, REMOTE_TAGS, propTypes, type RemotePropSpec, type RemotePropType, type RemoteTag } from '@gohighlevel/highrise-remote-contract'
 import {
   createRemoteElement,
   RemoteRootElement,
@@ -27,9 +27,17 @@ const PROPERTY_TYPES: Record<RemotePropType, NonNullable<RemoteElementPropertyDe
   array: Array,
 }
 
+/** Props that accept several types keep whatever value is set; an attribute arrives as its text. */
+const ANY_OF_TYPES: NonNullable<RemoteElementPropertyDefinition['type']> = { parse: (value: unknown) => value }
+
+function propertyType(spec: RemotePropSpec): NonNullable<RemoteElementPropertyDefinition['type']> {
+  const types = propTypes(spec)
+  return types.length === 1 && types[0] ? PROPERTY_TYPES[types[0]] : ANY_OF_TYPES
+}
+
 function propertyDefinitions(tag: RemoteTag): Record<string, RemoteElementPropertyDefinition> {
-  const entries = Object.entries(REMOTE_CONTRACT[tag].properties) as [string, RemotePropType][]
-  return Object.fromEntries(entries.map(([name, type]) => [name, { type: PROPERTY_TYPES[type] }]))
+  const entries = Object.entries(REMOTE_CONTRACT[tag].properties) as [string, RemotePropSpec][]
+  return Object.fromEntries(entries.map(([name, spec]) => [name, { type: propertyType(spec) }]))
 }
 
 const NO_STYLE = Object.freeze({ setProperty: () => undefined, removeProperty: () => '', cssText: '' })

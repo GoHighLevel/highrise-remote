@@ -68,6 +68,20 @@ describe('defineRemoteElements', () => {
     expect(findOne(receiver.root, 'hl-button').properties).toMatchObject({ disabled: true })
   })
 
+  it('sends props that accept several types as they are, and parses their attributes as text', async () => {
+    const { receiver, root } = connectedRoot()
+    const slider = document.createElement('hl-slider') as HTMLElement & Record<string, unknown>
+    slider.value = [10, 40]
+    slider.range = true
+    const select = document.createElement('hl-select') as HTMLElement & Record<string, unknown>
+    select.setAttribute('value', 'a')
+    root.append(slider, select)
+    await flush()
+
+    expect(findOne(receiver.root, 'hl-slider').properties).toMatchObject({ value: [10, 40], range: true })
+    expect(findOne(receiver.root, 'hl-select').properties).toMatchObject({ value: 'a' })
+  })
+
   it('delivers host events to guest listeners with the payload as detail', async () => {
     const { receiver, root } = connectedRoot()
     const input = document.createElement('hl-input')

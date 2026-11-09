@@ -17,16 +17,18 @@ const list = (values, format = code) => (values.length ? values.map(format).join
 /** The catalogue section (between the markers) for a contract. */
 export function renderCatalogue(contract, version) {
   const rows = Object.entries(contract).map(([tag, spec]) => {
-    const props = Object.entries(spec.properties).map(([name, type]) => `${code(name)} ${type}`)
-    return `| ${code(`<${tag}>`)} | ${props.length ? props.join(', ') : '-'} | ${list(spec.events, (event) => code(`@${event}`))} | ${list(spec.slots)} | ${list(spec.methods)} |`
+    const props = Object.entries(spec.properties).map(([name, type]) => `${code(name)} ${[type].flat().join(' \\| ')}`)
+    return `| ${code(`<${tag}>`)} | ${spec.since} | ${props.length ? props.join(', ') : '-'} | ${list(spec.events, (event) => code(`@${event}`))} | ${list(spec.slots)} | ${list(spec.methods)} |`
   })
   return [
     START,
     '',
     `Generated from contract ${code(version)} by ${code('npm run docs:catalogue')}. Do not edit by hand.`,
     '',
-    '| Tag | Props (type) | Events | Named slots | Methods |',
-    '| --- | --- | --- | --- | --- |',
+    'Since: the first HighRise version that renders the tag. A host on an older HighRise drops it; check `host.supports(tag)`.',
+    '',
+    '| Tag | Since | Props (type) | Events | Named slots | Methods |',
+    '| --- | --- | --- | --- | --- | --- |',
     ...rows,
     '',
     END,

@@ -169,7 +169,11 @@ function openContact(event: CustomEvent<Contact>) {
 - No DOM APIs (`document`, `window.parent`, `localStorage`, `v-html`). The app runs in a worker.
 - Event payloads arrive in `event.detail`. `v-model` does not work on `hl-*` tags; bind `:value` and listen to `@update-value`, for example `@update-value="name = $event.detail"`.
 - Props carry plain data only (strings, numbers, booleans, arrays, plain objects). Functions, VNodes and DOM nodes are dropped and reported; Dates are sent as ISO strings.
-- Value shapes: `hl-select` `options` is `[{ label, value }]`; `hl-data-table` `columns` is `[{ key, title, type? }]` with `type` one of `text`, `tag`, `date`, `currency`; `hl-tabs` `items` is `[{ value, label }]`; `hl-date-picker` `value` is a local date `'YYYY-MM-DD'`.
+- Value shapes: `hl-select`, `hl-advanced-select`, `hl-checkbox-group` and `hl-radio-group` `options` are `[{ label, value, description?, disabled? }]`; `hl-tree-select`, `hl-dropdown` and `hl-menu` options use `key` instead of `value` and may have `children`; `hl-data-table` `columns` is `[{ key, title, type? }]` with `type` one of `text`, `tag`, `date`, `currency`; `hl-tabs` `items` is `[{ value, label, disabled? }]` (render the panel for `value` yourself); `hl-breadcrumb` `items` is `[{ label, href? }]`; `hl-progress-steps` `steps` is `[{ title, subtitle?, status? }]`.
+- Dates and times are local strings: `hl-date-picker` `'YYYY-MM-DD'` (`type="daterange"`: `['YYYY-MM-DD', 'YYYY-MM-DD']`), `hl-time-picker` `'HH:mm'`, `hl-date-time-picker` `'YYYY-MM-DDTHH:mm'`. `hl-slider` with `range` takes and sends `[from, to]`. Colours are hex, `rgb()` or `hsl()` strings.
+- `hl-tooltip`, `hl-popover` and `hl-dropdown`: the children are the trigger; tooltip text goes in `content` (or `slot="content"`), popover content in `slot="content"`.
+- Newer tags need a newer CRM HighRise (the catalogue's Since column). Use `host.supports(tag)` before relying on a tag above 0.15.5, and offer a fallback.
+- Notifications and the loading bar are calls, not tags: `ui.notify(...)`, `ui.loadingBar.start()`.
 - Children of a tag go in its default slot; named slots use the `slot` attribute (`<hl-stack slot="footer">`).
 - Call a tag's methods through a template ref: `const modal = ref()` with `<hl-modal ref="modal">`, then `await modal.value.open()`.
 
@@ -189,6 +193,8 @@ Everything is imported from `@gohighlevel/highrise-remote/vue`.
 | `appUtils.onRouteChange(callback)` | Called with the CRM route now and after each CRM navigation. Resolves to a stop function. |
 | `appUtils.openCrmPage({ name, params?, query? })` | Opens a CRM page by route name (only names the CRM allows). |
 | `appUtils.storage` | `getData`, `setData`, `remove`, `keys`, `clear`, `getCookie`, `setCookie`: small storage kept by the CRM per app, location and user. |
+| `ui.notify({ type?, title, description?, duration? })` | Shows a CRM notification (text only). Resolves `true` when shown, `false` when the CRM dropped it (more than 10 per 10 s). |
+| `ui.loadingBar.start()`, `finish()`, `error()` | Drives the CRM page's loading bar (more than 30 calls per 10 s are dropped). |
 | `navigation.push(path)`, `navigation.current` | Moves between your app's own routes. |
 | `host.supports(tag)`, `host.contractVersion` | Whether the CRM that renders the app renders a tag (it must announce the tag and accept this app's contract version). |
 | `getContext()`, `onContextChange(listener)`, `toWireValue(value)` | Framework-neutral helpers, also in the core entry `@gohighlevel/highrise-remote`. |
@@ -225,7 +231,7 @@ For host implementers (`@gohighlevel/highrise-remote-host`).
 
 1. The host posts `{ type: 'highrise-remote:init' }` (`INIT_MESSAGE`) with one `MessagePort` to the sandbox frame, addressed to the app origin. The relay accepts it only from `window.parent` (and, when set, from `hostOrigins`), validates it with `parseSandboxInitMessage`, refuses a `guestUrl`, and starts `./worker.js` as a module worker. Failures go to the parent as `{ type: 'highrise-remote:error', message }` (`ERROR_MESSAGE`), addressed to the init message's origin.
 2. The relay copies messages between the port and the worker. Over that port, `@quilted/threads` connects the host to the worker's exports:
-   - `render(connection, api)` resolves to `{ rootId, contractVersion }` (`RenderResult`; `contractVersion` is the guest's `CONTRACT_VERSION`, and the host decides compatibility). `api` is `HostRenderApi`: `context` (checked with `parseRemoteContext`), `host: { contractVersion, supportedTags }` (`HostAnnouncement`, used by `host.supports`), `bridge?: { getUserData?(), appUtils? }` (`HostBridge`, `AppUtilsHostApi`), `route?` (checked with `parseRoutePath`), `onRouteChange?(path)` and `reportError?(message)`.
+   - `render(connection, api)` resolves to `{ rootId, contractVersion }` (`RenderResult`; `contractVersion` is the guest's `CONTRACT_VERSION`, and the host decides compatibility). `api` is `HostRenderApi`: `context` (checked with `parseRemoteContext`), `host: { contractVersion, supportedTags }` (`HostAnnouncement`, used by `host.supports`), `bridge?: { getUserData?(), appUtils?, ui? }` (`HostBridge`, `AppUtilsHostApi`, `UiHostApi`: `notify(options)`, `loadingBarStart()`, `loadingBarFinish()`, `loadingBarError()`, each resolving `true` or `false`), `route?` (checked with `parseRoutePath`), `onRouteChange?(path)` and `reportError?(message)`.
    - `unmount(rootId)`, `updateContext(patch)` (checked with `parseContextPatch`), `navigate(rootId, path)` (checked with `parseRoutePath`).
 3. Element tree mutations are batched once per tick; remote method calls go straight through.
 4. The guest sends the host only render results, the element tree, route paths and error text: render errors, and values the wire guard dropped (once per path). Framework warnings stay in the worker console.
@@ -236,31 +242,73 @@ For host implementers (`@gohighlevel/highrise-remote-host`).
 
 Generated from contract `1.0.0` by `npm run docs:catalogue`. Do not edit by hand.
 
-| Tag | Props (type) | Events | Named slots | Methods |
-| --- | --- | --- | --- | --- |
-| `<hl-stack>` | `direction` string, `gap` number, `align` string, `justify` string | - | - | - |
-| `<hl-card>` | `title` string, `bordered` boolean | - | `header`, `footer` | - |
-| `<hl-text>` | `size` string, `weight` string, `color` string | - | - | - |
-| `<hl-button>` | `variant` string, `size` string, `color` string, `disabled` boolean, `loading` boolean, `fullWidth` boolean | `@click` | - | - |
-| `<hl-tag>` | `color` string, `size` string, `round` boolean | - | - | - |
-| `<hl-alert>` | `type` string, `title` string | - | - | - |
-| `<hl-skeleton>` | `rows` number | - | - | - |
-| `<hl-empty>` | `description` string | - | - | - |
-| `<hl-spin>` | `size` string | - | - | - |
-| `<hl-link>` | `href` string, `label` string | - | - | - |
-| `<hl-input>` | `value` string, `placeholder` string, `disabled` boolean, `size` string | `@update-value`, `@blur` | - | - |
-| `<hl-select>` | `value` string, `options` array, `placeholder` string, `size` string | `@update-value` | - | - |
-| `<hl-modal>` | `show` boolean, `title` string, `width` number | `@update-show`, `@close` | `footer` | `open`, `close` |
-| `<hl-data-table>` | `columns` array, `data` array | `@row-click` | - | - |
-| `<hl-grid>` | `columns` number, `gap` number, `minColumnWidth` number | - | - | - |
-| `<hl-page-header>` | `title` string, `description` string | - | - | - |
-| `<hl-section>` | `title` string, `description` string | - | `footer` | - |
-| `<hl-form-item>` | `label` string, `required` boolean, `feedback` string, `status` string | - | - | - |
-| `<hl-date-picker>` | `value` string, `placeholder` string, `clearable` boolean, `disabled` boolean | `@update-value` | - | - |
-| `<hl-input-phone>` | `value` string, `countryCode` string, `disabled` boolean | `@update-value`, `@update-country-code` | - | - |
-| `<hl-tabs>` | `value` string, `items` array | `@update-value` | - | - |
-| `<hl-divider>` | - | - | - | - |
-| `<hl-avatar>` | `name` string, `src` string, `size` string | - | - | - |
+Since: the first HighRise version that renders the tag. A host on an older HighRise drops it; check `host.supports(tag)`.
+
+| Tag | Since | Props (type) | Events | Named slots | Methods |
+| --- | --- | --- | --- | --- | --- |
+| `<hl-stack>` | 0.15.5 | `direction` string, `gap` number, `align` string, `justify` string | - | - | - |
+| `<hl-card>` | 0.15.5 | `title` string, `bordered` boolean | - | `header`, `footer` | - |
+| `<hl-text>` | 0.15.5 | `size` string, `weight` string, `color` string | - | - | - |
+| `<hl-button>` | 0.15.5 | `variant` string, `size` string, `color` string, `disabled` boolean, `loading` boolean, `fullWidth` boolean | `@click` | - | - |
+| `<hl-tag>` | 0.15.5 | `color` string, `size` string, `round` boolean | - | - | - |
+| `<hl-alert>` | 0.15.5 | `type` string, `title` string | - | - | - |
+| `<hl-skeleton>` | 0.15.5 | `rows` number | - | - | - |
+| `<hl-empty>` | 0.15.5 | `description` string | - | - | - |
+| `<hl-spin>` | 0.15.5 | `size` string | - | - | - |
+| `<hl-link>` | 0.15.5 | `href` string, `label` string | - | - | - |
+| `<hl-input>` | 0.15.5 | `value` string, `placeholder` string, `disabled` boolean, `size` string, `type` string, `rows` number, `maxlength` number, `clearable` boolean, `readonly` boolean, `showCount` boolean | `@update-value`, `@blur` | - | - |
+| `<hl-select>` | 0.15.5 | `value` string \| number \| array, `options` array, `placeholder` string, `size` string, `multiple` boolean, `filterable` boolean, `disabled` boolean, `loading` boolean | `@update-value` | - | - |
+| `<hl-modal>` | 0.15.5 | `show` boolean, `title` string, `width` number | `@update-show`, `@close` | `footer` | `open`, `close` |
+| `<hl-data-table>` | 0.15.5 | `columns` array, `data` array, `loading` boolean, `striped` boolean | `@row-click` | - | - |
+| `<hl-grid>` | 0.15.5 | `columns` number, `gap` number, `minColumnWidth` number | - | - | - |
+| `<hl-page-header>` | 0.15.5 | `title` string, `description` string | - | - | - |
+| `<hl-section>` | 0.15.5 | `title` string, `description` string | - | `footer` | - |
+| `<hl-form-item>` | 0.15.5 | `label` string, `required` boolean, `feedback` string, `status` string | - | - | - |
+| `<hl-date-picker>` | 0.15.5 | `value` string \| array, `placeholder` string, `clearable` boolean, `disabled` boolean, `type` string, `minDate` string, `maxDate` string | `@update-value` | - | - |
+| `<hl-input-phone>` | 0.15.5 | `value` string, `countryCode` string, `disabled` boolean | `@update-value`, `@update-country-code` | - | - |
+| `<hl-tabs>` | 0.15.5 | `value` string, `items` array, `type` string, `size` string | `@update-value` | - | - |
+| `<hl-divider>` | 0.15.5 | - | - | - | - |
+| `<hl-avatar>` | 0.15.5 | `name` string, `src` string, `size` string | - | - | - |
+| `<hl-checkbox>` | 0.15.5 | `checked` boolean, `label` string, `indeterminate` boolean, `disabled` boolean, `size` string | `@update-checked` | - | - |
+| `<hl-checkbox-group>` | 0.15.5 | `value` array, `options` array, `label` string, `direction` string, `disabled` boolean, `size` string | `@update-value` | - | - |
+| `<hl-checkbox-card>` | 0.15.5 | `checked` boolean, `title` string, `description` string, `value` string \| number, `disabled` boolean, `compact` boolean, `width` number | `@update-checked` | - | - |
+| `<hl-radio-group>` | 0.15.5 | `value` string \| number \| boolean, `options` array, `variant` string, `label` string, `hintText` string, `disabled` boolean, `size` string | `@update-value` | - | - |
+| `<hl-toggle>` | 0.15.5 | `value` boolean, `label` string, `disabled` boolean, `loading` boolean, `size` string, `variant` string | `@update-value` | - | - |
+| `<hl-toggle-group>` | 0.15.5 | `size` string | - | - | - |
+| `<hl-input-number>` | 0.15.5 | `value` number, `min` number, `max` number, `step` number, `precision` number, `placeholder` string, `disabled` boolean, `readonly` boolean, `clearable` boolean, `showButton` boolean, `size` string | `@update-value`, `@blur` | - | - |
+| `<hl-slider>` | 0.15.5 | `value` number \| array, `min` number, `max` number, `step` number, `range` boolean, `disabled` boolean, `tooltip` boolean, `showInput` boolean, `showMinMax` boolean | `@update-value` | - | - |
+| `<hl-input-tag>` | 0.15.5 | `value` array, `placeholder` string, `disabled` boolean, `readonly` boolean, `size` string, `maxTagCount` number, `allowSpaces` boolean | `@update-value` | - | - |
+| `<hl-input-otp>` | 0.15.5 | `fields` number, `placeholder` string, `status` string, `disabled` boolean, `size` string | `@update-value`, `@complete` | - | - |
+| `<hl-time-picker>` | 0.15.5 | `value` string, `use12Hours` boolean, `disabled` boolean, `size` string, `status` string | `@update-value` | - | - |
+| `<hl-date-time-picker>` | 4.8.5 | `value` string, `clearable` boolean, `disabled` boolean, `size` string | `@update-value` | - | - |
+| `<hl-advanced-select>` | 4.8.5 | `value` string \| number \| array, `options` array, `multiple` boolean, `placeholder` string, `showSearch` boolean, `searchPlaceholder` string, `disabled` boolean, `loading` boolean, `maxTagCount` number | `@update-value`, `@search` | - | - |
+| `<hl-tree-select>` | 3.4.1 | `value` string \| number \| array, `options` array, `multiple` boolean, `checkable` boolean, `cascade` boolean, `clearable` boolean, `filterable` boolean, `defaultExpandAll` boolean, `placeholder` string, `disabled` boolean, `size` string | `@update-value` | - | - |
+| `<hl-color-picker>` | 0.15.5 | `value` string, `type` string | `@update-value` | - | - |
+| `<hl-badge>` | 0.15.5 | `value` string \| number, `max` number, `dot` boolean, `color` string, `show` boolean, `showZero` boolean, `processing` boolean, `size` string | - | - | - |
+| `<hl-statistic>` | 0.15.5 | `title` string, `value` string \| number, `type` string, `trendTitle` string | - | - | - |
+| `<hl-progress>` | 0.15.5 | `percentage` number, `type` string, `status` string, `label` string, `helperText` string, `indeterminate` boolean, `processing` boolean, `showIndicator` boolean | - | - | - |
+| `<hl-progress-inline>` | 3.4.1 | `percentage` number, `type` string, `status` string | - | - | - |
+| `<hl-progress-steps>` | 0.15.5 | `steps` array, `vertical` boolean, `centered` boolean | `@update-step` | - | - |
+| `<hl-timeline>` | 3.4.1 | - | - | - | - |
+| `<hl-timeline-item>` | 3.4.1 | `header` string, `content` string, `footer` string, `iconColor` string, `iconBgColor` string | - | - | - |
+| `<hl-tooltip>` | 0.15.5 | `content` string, `placement` string, `trigger` string, `variant` string, `disabled` boolean | - | `content` | - |
+| `<hl-popover>` | 0.15.5 | `show` boolean, `trigger` string, `placement` string | `@update-show` | `content`, `header`, `footer` | - |
+| `<hl-ellipsis>` | 0.15.5 | `lineClamp` number, `tooltip` boolean | - | - | - |
+| `<hl-breadcrumb>` | 0.15.5 | `items` array, `separator` string, `size` string | `@item-click` | - | - |
+| `<hl-pagination>` | 0.15.5 | `page` number, `pageCount` number, `itemCount` number, `perPage` number, `pagesToDisplay` number, `showPerPage` boolean, `size` string | `@update-page`, `@update-per-page` | - | - |
+| `<hl-accordion>` | 0.15.5 | `expandedNames` string \| number \| array, `accordion` boolean, `size` string, `border` boolean | `@item-header-click` | - | - |
+| `<hl-accordion-item>` | 0.15.5 | `title` string, `name` string \| number, `disabled` boolean | - | `header-extra` | - |
+| `<hl-drawer>` | 0.15.5 | `show` boolean, `title` string, `description` string, `placement` string, `width` number, `closable` boolean, `maskClosable` boolean | `@update-show` | `footer` | - |
+| `<hl-dropdown>` | 0.15.5 | `options` array, `trigger` string, `placement` string, `disabled` boolean, `showSearch` boolean, `width` number | `@select`, `@update-show` | - | - |
+| `<hl-menu>` | 0.15.5 | `value` string \| number, `options` array, `collapsed` boolean, `expandedKeys` array | `@update-value`, `@update-expanded-keys` | - | - |
+| `<hl-avatar-group>` | 0.15.5 | `options` array, `max` number, `size` string, `stacked` boolean, `tooltip` boolean | - | - | - |
+| `<hl-button-group>` | 0.15.5 | - | - | - | - |
+| `<hl-tile>` | 0.15.5 | `label` string, `selected` boolean, `disabled` boolean | `@click` | - | - |
+| `<hl-swatch-tile>` | 0.15.5 | `value` string, `selected` boolean, `size` string, `shape` string, `transparent` boolean | `@select` | - | - |
+| `<hl-input-group>` | 0.15.5 | `size` string | - | - | - |
+| `<hl-input-group-label>` | 0.15.5 | `size` string | - | - | - |
+| `<hl-section-footer>` | 0.15.5 | `divider` boolean, `size` string | - | - | - |
+| `<hl-section-footer-item>` | 0.15.5 | `justify` string | - | - | - |
 
 <!-- tag-catalogue:end -->
 

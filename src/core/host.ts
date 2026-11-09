@@ -1,4 +1,5 @@
 import type { AppUtilsHostApi } from './appUtils'
+import type { UiHostApi } from './ui'
 
 // What the host handed over at render time: the bridge of host functions (auth, appUtils). One app runs per worker,
 // so the latest render's bridge is the one every call uses.
@@ -12,6 +13,8 @@ export interface HostBridge {
   getUserData?(): Promise<unknown>
   /** Host side of `appUtils`. */
   readonly appUtils?: AppUtilsHostApi
+  /** Host side of `ui` (notifications, loading bar). */
+  readonly ui?: UiHostApi
 }
 
 let bridge: HostBridge | undefined

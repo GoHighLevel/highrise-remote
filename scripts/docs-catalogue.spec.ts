@@ -17,8 +17,14 @@ describe('tag catalogue', () => {
   it('lists every tag with its props, events, slots and methods', () => {
     const catalogue = renderCatalogue(REMOTE_CONTRACT, CONTRACT_VERSION)
     for (const tag of Object.keys(REMOTE_CONTRACT)) expect(catalogue).toContain(`\`<${tag}>\``)
-    expect(catalogue).toContain('| `<hl-modal>` | `show` boolean, `title` string, `width` number | `@update-show`, `@close` | `footer` | `open`, `close` |')
-    expect(catalogue).toContain('| `<hl-divider>` | - | - | - | - |')
+    expect(catalogue).toContain('| `<hl-modal>` | 0.15.5 | `show` boolean, `title` string, `width` number | `@update-show`, `@close` | `footer` | `open`, `close` |')
+    expect(catalogue).toContain('| `<hl-divider>` | 0.15.5 | - | - | - | - |')
+  })
+
+  it('shows props that accept several types and the first HighRise version', () => {
+    const catalogue = renderCatalogue(REMOTE_CONTRACT, CONTRACT_VERSION)
+    expect(catalogue).toContain('`value` number \\| array')
+    expect(catalogue).toMatch(/\| `<hl-date-time-picker>` \| 4\.8\.5 \|/)
   })
 
   it('replaces only the marked section', () => {
