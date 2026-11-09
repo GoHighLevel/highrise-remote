@@ -264,6 +264,25 @@ Generated from contract `1.0.0` by `npm run docs:catalogue`. Do not edit by hand
 
 <!-- tag-catalogue:end -->
 
+## Example
+
+`examples/intake-page` is a full custom page: an intake form (`/`) with `hl-section`, `hl-grid`, `hl-form-item`, `hl-input`, `hl-select`, `hl-date-picker`, `hl-input-phone` and `hl-button`, and a list (`/today`) with `hl-data-table`, `hl-tabs` and `hl-avatar`. A small stand-in backend in `server/` answers `POST /auth/sso` and `/api/*` from the Vite dev and preview servers, so `auth.signIn()` and `auth.fetch()` run same-origin exactly as against a deployed app. Routes under `/scenarios/` break the rules on purpose for the host's integration suite (unknown tag and unsafe URLs; node flood and oversize message), and `HIGHRISE_FAKE_CONTRACT_VERSION=9.0.0 vite build` builds a worker that announces an unsupported contract.
+
+```bash
+npm run example:install                  # npm pack this repo and install the tarball into the example
+cd examples/intake-page
+npm run dev                              # http://localhost:5173/__sdk/sandbox, for a host to load
+npm run typecheck && npm test            # vue-tsc, and node --test for the stand-in backend
+```
+
+The example installs the SDK from the packed tarball, not from source, so it runs what would be published. The host repo's integration suite (`highrise-remote-host`, `playground/e2e`) renders it with real HighRise. Publishing a `-next` pre-release to GitHub Packages (task P3.1) waits for the GitHub repos; until then the tarball stands in.
+
+Verified there: the dev-server module worker path (`/__sdk/worker.js` served through Vite's transform pipeline, with HMR client code inside the worker) works in Chromium, and the built `worker.js` (58.7 KB gzip for this example) works from `vite preview`.
+
+## Sessions
+
+The sign-in session lives in the worker's memory. The host starts a new worker for every mount and for Retry after a can't-load, so the first `auth.fetch()` after that signs in again by itself (one more `POST /auth/sso`). Nothing breaks for the user; the integration suite checks that a page loads its data after Retry. A second `render` on the same worker with a different host bridge also starts without a session, so one host's session never serves another.
+
 ## Develop
 
 ```bash
@@ -274,4 +293,5 @@ npm test               # or npm run test:coverage
 npm run build
 npm run build:relay    # after changing src/sandbox/relay.ts
 npm run docs:catalogue # after updating the contract
+npm run example:install # after changing src/, before running the example or the host's integration suite
 ```

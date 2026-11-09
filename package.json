@@ -43,7 +43,8 @@
     "test:coverage": "vitest run --coverage",
     "prepack": "npm run build",
     "build:relay": "node scripts/build-relay.mjs",
-    "docs:catalogue": "node scripts/docs-catalogue.mjs"
+    "docs:catalogue": "node scripts/docs-catalogue.mjs",
+    "example:install": "node scripts/install-example.mjs"
   },
   "dependencies": {
     "@quilted/threads": "~4.1.0",
