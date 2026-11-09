@@ -15,6 +15,8 @@ export type {
   RemoteTag,
   RenderResult,
 } from '@gohighlevel/highrise-remote-contract'
+export { auth } from './core/auth'
+export type { HostBridge } from './core/host'
 export { getContext, onContextChange, type ContextListener } from './core/context'
 export {
   startRemoteRuntime,

@@ -1,0 +1,128 @@
+import '@remote-dom/core/polyfill'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { auth, resetSession } from './auth'
+import { createFakeHost } from './host.test-utils'
+import { setHostBridge } from './host'
+import { startRemoteRuntime, type RemoteRuntime } from './runtime'
+
+const ORIGIN = 'https://app.example'
+const fetchMock = vi.fn<typeof fetch>()
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+}
+
+beforeEach(() => {
+  vi.stubGlobal('location', { origin: ORIGIN })
+  vi.stubGlobal('fetch', fetchMock)
+  setHostBridge({ getUserData: async () => 'sso-payload' })
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  fetchMock.mockReset()
+  setHostBridge(undefined)
+  resetSession()
+  vi.useRealTimers()
+})
+
+describe('auth.getUserData', () => {
+  it('returns the CRM SSO payload from the host', async () => {
+    await expect(auth.getUserData()).resolves.toBe('sso-payload')
+  })
+
+  it('fails clearly when the host gives no auth', async () => {
+    setHostBridge(undefined)
+    await expect(auth.getUserData()).rejects.toThrow(/did not provide sign-in/)
+  })
+
+  it('passes host errors on as plain errors', async () => {
+    setHostBridge({ getUserData: () => Promise.reject({ name: 'AxiosError', message: 'Network Error', config: {} }) })
+    const error: unknown = await auth.getUserData().catch((reason: unknown) => reason)
+    expect(error).toBeInstanceOf(Error)
+    expect(error).toMatchObject({ name: 'AxiosError', message: 'Network Error' })
+    expect(error).not.toHaveProperty('config')
+  })
+})
+
+describe('auth.signIn', () => {
+  it('posts the SSO payload to the app’s own /auth/sso and keeps the session', async () => {
+    fetchMock.mockResolvedValue(json({ token: 'session-1', expiresIn: 600 }))
+    await expect(auth.signIn()).resolves.toBe('session-1')
+    await expect(auth.signIn()).resolves.toBe('session-1')
+
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    const [url, init] = fetchMock.mock.calls[0] ?? []
+    expect(url).toBe(`${ORIGIN}/auth/sso`)
+    expect(init?.method).toBe('POST')
+    expect(JSON.parse(String(init?.body))).toEqual({ ssoPayload: 'sso-payload' })
+  })
+
+  it('shares one request between concurrent calls', async () => {
+    fetchMock.mockResolvedValue(json({ token: 'session-1' }))
+    const [a, b] = await Promise.all([auth.signIn(), auth.signIn()])
+    expect([a, b]).toEqual(['session-1', 'session-1'])
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('signs in again shortly before the session expires', async () => {
+    vi.useFakeTimers()
+    fetchMock.mockResolvedValueOnce(json({ token: 'first', expiresIn: 60 })).mockResolvedValueOnce(json({ token: 'second' }))
+    await expect(auth.signIn()).resolves.toBe('first')
+    vi.advanceTimersByTime(31_000)
+    await expect(auth.signIn()).resolves.toBe('second')
+  })
+
+  it('reports a failed or malformed sign-in and keeps no session', async () => {
+    fetchMock.mockResolvedValueOnce(json({ error: 'nope' }, 401))
+    await expect(auth.signIn()).rejects.toThrow('Sign-in failed: HTTP 401')
+    fetchMock.mockResolvedValueOnce(json({ notToken: true }))
+    await expect(auth.signIn()).rejects.toThrow(/no token/)
+    fetchMock.mockResolvedValueOnce(new Response('not json'))
+    await expect(auth.signIn()).rejects.toThrow(/Sign-in failed/)
+  })
+
+  it('refuses to run without an app origin (opaque sandbox)', async () => {
+    vi.stubGlobal('location', { origin: 'null' })
+    await expect(auth.signIn()).rejects.toThrow(/no app origin/i)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+})
+
+describe('auth.fetch', () => {
+  it('calls the app’s own backend with the session as a Bearer token', async () => {
+    fetchMock.mockResolvedValueOnce(json({ token: 'session-1' })).mockResolvedValueOnce(json({ ok: true }))
+    const response = await auth.fetch('/api/items?page=2', { method: 'POST', headers: { 'X-Trace': '1' }, body: '{}' })
+    await expect(response.json()).resolves.toEqual({ ok: true })
+
+    const [url, init] = fetchMock.mock.calls[1] ?? []
+    expect(url).toBe(`${ORIGIN}/api/items?page=2`)
+    const headers = new Headers(init?.headers)
+    expect(headers.get('Authorization')).toBe('Bearer session-1')
+    expect(headers.get('X-Trace')).toBe('1')
+    expect(init?.method).toBe('POST')
+  })
+
+  it('refuses other origins before signing in', async () => {
+    await expect(auth.fetch('https://evil.example/api')).rejects.toThrow(/only calls the app's own backend/)
+    await expect(auth.fetch('//evil.example/api')).rejects.toThrow(/only calls the app's own backend/)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+})
+
+describe('auth over the sandbox channel', () => {
+  let runtime: RemoteRuntime | undefined
+
+  afterEach(async () => {
+    await runtime?.stop()
+  })
+
+  it('reaches the host’s getUserData passed with render', async () => {
+    const host = createFakeHost((target) => {
+      runtime = startRemoteRuntime({ mount: () => ({ unmount: () => undefined }) }, { target })
+    })
+    await host.render({ bridge: { getUserData: async () => ({ payload: 'from-host' }) } })
+    await expect(auth.getUserData()).resolves.toEqual({ payload: 'from-host' })
+    host.close()
+  })
+})

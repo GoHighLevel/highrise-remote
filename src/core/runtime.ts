@@ -7,7 +7,9 @@ import { Thread, ThreadWebWorker, type ThreadMessageTarget } from '@quilted/thre
 import type { RemoteConnection, RemoteRootElement } from '@remote-dom/core/elements'
 import { createGuestConnection } from './connection'
 import { patchContext, resetContext, setContext } from './context'
+import { resetSession } from './auth'
 import { defineRemoteElements, type DefineRemoteElementsOptions } from './elements'
+import { hostBridge, setHostBridge, type HostBridge } from './host'
 import { configureWire, type WireAdapter } from './wire'
 
 /**
@@ -25,6 +27,8 @@ export interface HostRenderApi {
   onRouteChange?(path: string): unknown
   reportError?(message: string): unknown
   log?(message: string): unknown
+  /** Host functions behind `auth` and `appUtils`. Absent for cards without a backend. */
+  readonly bridge?: HostBridge
 }
 
 /** Functions the guest worker exports on its thread. The host calls them; each returns a promise. */
@@ -106,6 +110,8 @@ export function startRemoteRuntime(adapter: RemoteAppAdapter, options: StartRunt
     async render(connection, api) {
       setContext(api.context)
       host = api
+      if (api.bridge !== hostBridge()) resetSession()
+      setHostBridge(api.bridge)
       let initialPath: string | undefined
       if (api.route !== undefined) {
         const route = parseRoutePath(api.route)
@@ -175,6 +181,8 @@ export function startRemoteRuntime(adapter: RemoteAppAdapter, options: StartRunt
       controller.abort()
       configureWire({})
       resetContext()
+      resetSession()
+      setHostBridge(undefined)
       host = null
       running = false
     },
