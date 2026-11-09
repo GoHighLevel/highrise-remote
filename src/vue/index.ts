@@ -3,4 +3,9 @@
  *
  * @packageDocumentation
  */
+// First: installs the DOM polyfill before anything below imports Vue.
+import '../core/runtime'
+
 export * from '../index'
+export { context } from './context'
+export { createRemoteApp, type RemoteApp, type RemoteAppOptions } from './createRemoteApp'

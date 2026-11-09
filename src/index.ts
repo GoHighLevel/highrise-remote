@@ -15,3 +15,15 @@ export type {
   RemoteTag,
   RenderResult,
 } from '@gohighlevel/highrise-remote-contract'
+export { getContext, onContextChange, type ContextListener } from './core/context'
+export {
+  startRemoteRuntime,
+  type GuestExports,
+  type HostRenderApi,
+  type MountedApp,
+  type MountOptions,
+  type RemoteAppAdapter,
+  type RemoteRuntime,
+  type StartRuntimeOptions,
+} from './core/runtime'
+export { toWireValue, type ToWireValueOptions, type WireAdapter, type WireIssue } from './core/wire'
