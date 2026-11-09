@@ -53,6 +53,30 @@ describe('defineRemoteElements', () => {
     expect(decorated).toHaveLength(REMOTE_TAGS.length)
   })
 
+  it('treats a bare boolean prop (Vue sets "") as true, and "false" as false', async () => {
+    const { receiver, root } = connectedRoot()
+    const on = document.createElement('hl-button') as HTMLElement & Record<string, unknown>
+    on.disabled = ''
+    const off = document.createElement('hl-card') as HTMLElement & Record<string, unknown>
+    off.bordered = 'false'
+    root.append(on, off)
+    await flush()
+
+    expect(findOne(receiver.root, 'hl-button').properties).toMatchObject({ disabled: true })
+    expect(findOne(receiver.root, 'hl-card').properties).toMatchObject({ bordered: false })
+    expect(on.disabled).toBe(true)
+  })
+
+  it('leaves non-boolean values on boolean props for the host to reject', async () => {
+    const { receiver, root } = connectedRoot()
+    const button = document.createElement('hl-button') as HTMLElement & Record<string, unknown>
+    button.disabled = 'yes'
+    root.append(button)
+    await flush()
+
+    expect(findOne(receiver.root, 'hl-button').properties).toMatchObject({ disabled: 'yes' })
+  })
+
   it('sends declared properties to the host with their types', async () => {
     const { receiver, root } = connectedRoot()
     const stack = document.createElement('hl-stack') as HTMLElement & Record<string, unknown>

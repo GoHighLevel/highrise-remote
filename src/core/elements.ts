@@ -40,6 +40,26 @@ function propertyDefinitions(tag: RemoteTag): Record<string, RemoteElementProper
   return Object.fromEntries(entries.map(([name, spec]) => [name, { type: propertyType(spec) }]))
 }
 
+/**
+ * Vue sets a bare attribute such as `<hl-button disabled>` as the property value `''`. Treat it, and the text forms
+ * `'true'` and `'false'`, as booleans. Any other value is left for the host's type check to reject.
+ */
+function toBoolean(value: unknown): unknown {
+  if (value === '' || value === 'true') return true
+  if (value === 'false') return false
+  return value
+}
+
+function booleanCoercions(tag: RemoteTag): Record<string, (value: unknown) => unknown> {
+  const entries = Object.entries(REMOTE_CONTRACT[tag].properties) as [string, RemotePropSpec][]
+  return Object.fromEntries(
+    entries.filter(([, spec]) => {
+      const types = propTypes(spec)
+      return types.length === 1 && types[0] === 'boolean'
+    }).map(([name]) => [name, toBoolean]),
+  )
+}
+
 const NO_STYLE = Object.freeze({ setProperty: () => undefined, removeProperty: () => '', cssText: '' })
 const NO_CLASSES = Object.freeze({
   add: () => undefined,
@@ -67,7 +87,7 @@ export function createElementClass(tag: RemoteTag): RemoteElementClass {
     methods: [...spec.methods],
   }) as unknown as RemoteElementClass
   ignoreStyling(elementClass)
-  wireProperties(elementClass, Object.keys(spec.properties))
+  wireProperties(elementClass, Object.keys(spec.properties), booleanCoercions(tag))
   return elementClass
 }
 

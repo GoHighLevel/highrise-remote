@@ -159,9 +159,14 @@ function observe(element: RemotePropertyTarget, name: string, value: unknown): v
 
 /**
  * Installs one accessor per contract property on an element class. remote-dom leaves a property that already has an
- * accessor to that accessor, so this is the single place where values are sent. The getter returns what the app set.
+ * accessor to that accessor, so this is the single place where values are sent. `coerce` normalises a value before it
+ * is stored and sent. The getter returns the stored value.
  */
-export function wireProperties(elementClass: { prototype: HTMLElement }, names: readonly string[]): void {
+export function wireProperties(
+  elementClass: { prototype: HTMLElement },
+  names: readonly string[],
+  coerce: Readonly<Record<string, (value: unknown) => unknown>> = {},
+): void {
   const proto = elementClass.prototype as RemotePropertyTarget & {
     connectedCallback?: () => void
     disconnectedCallback?: () => void
@@ -173,7 +178,8 @@ export function wireProperties(elementClass: { prototype: HTMLElement }, names: 
       get(this: RemotePropertyTarget) {
         return values.get(this)?.get(name)
       },
-      set(this: RemotePropertyTarget, value: unknown) {
+      set(this: RemotePropertyTarget, input: unknown) {
+        const value = coerce[name] ? coerce[name](input) : input
         let own = values.get(this)
         if (!own) values.set(this, (own = new Map()))
         own.set(name, value)
