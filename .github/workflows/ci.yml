@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: read
+  packages: read
 
 jobs:
   check:
@@ -17,7 +18,12 @@ jobs:
         with:
           node-version: 22.12.0
           cache: npm
+          # Writes a temporary .npmrc for this run only; nothing is committed.
+          registry-url: https://npm.pkg.github.com
+          scope: '@gohighlevel'
       - run: npm ci
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run test:coverage
