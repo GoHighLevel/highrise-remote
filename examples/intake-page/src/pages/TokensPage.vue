@@ -51,9 +51,20 @@
       <hl-card padding="xl" background="subdued" elevation="sm" title="Card, padding xl, subdued"><hl-text>Inset 24 px</hl-text></hl-card>
     </hl-grid>
 
-    <hl-section title="Responsive" description="hideOn and grid columns per breakpoint">
-      <hl-text hideOn="mobile">Shown on desktop only</hl-text>
-      <hl-text hideOn="desktop">Shown on mobile only</hl-text>
+    <hl-section title="Responsive" description="Breakpoints measured on the app area: mobile, tablet, desktop, wide">
+      <hl-grid :columns="{ mobile: 1, tablet: 2, desktop: 3, wide: 4 }" gap="sm">
+        <hl-stack v-for="n in 4" :key="n" padding="sm" border="default" radius="sm"><hl-text size="sm">Column {{ n }}</hl-text></hl-stack>
+      </hl-grid>
+      <hl-text hideOn="mobile">Hidden on mobile</hl-text>
+      <hl-text hideOn="wide">Hidden on wide</hl-text>
+    </hl-section>
+
+    <hl-section title="Direction" description="dir on one block; arrows and chevrons mirror in right-to-left">
+      <hl-stack dir="rtl" direction="horizontal" gap="sm" padding="sm" border="default" radius="sm">
+        <hl-icon name="chevron-right" />
+        <hl-text>Right-to-left block</hl-text>
+        <hl-icon name="check" />
+      </hl-stack>
     </hl-section>
 
     <hl-section title="Reserved names" description="style and class are dropped by the host today; v-show still works">
