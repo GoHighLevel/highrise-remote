@@ -5,6 +5,7 @@ import IntakePage from './pages/IntakePage.vue'
 import KitchenSinkPage from './pages/KitchenSinkPage.vue'
 import LimitsPage from './pages/LimitsPage.vue'
 import TodayPage from './pages/TodayPage.vue'
+import TokensPage from './pages/TokensPage.vue'
 import ViolationPage from './pages/ViolationPage.vue'
 
 createRemoteApp(App, {
@@ -18,5 +19,7 @@ createRemoteApp(App, {
     { path: '/scenarios/kitchen-sink', component: KitchenSinkPage },
     // How an LLM-written page uses each tag, for visual checks.
     { path: '/scenarios/gallery', component: GalleryPage },
+    // Layout tokens (contract 1.2), every token once.
+    { path: '/scenarios/tokens', component: TokensPage },
   ],
 })
