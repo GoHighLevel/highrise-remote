@@ -140,6 +140,26 @@
       </hl-stack>
     </hl-section>
 
+    <hl-section title="Sizes and links" description="Size words, links, section footer">
+      <hl-stack direction="vertical" :gap="12">
+        <hl-stack direction="horizontal" :gap="12">
+          <hl-text size="small" data-testid="text-small">Small text</hl-text>
+          <hl-text size="medium" data-testid="text-medium">Medium text</hl-text>
+          <hl-text size="large" data-testid="text-large">Large text</hl-text>
+        </hl-stack>
+        <hl-stack direction="horizontal" :gap="12">
+          <hl-button size="small">Small button</hl-button>
+          <hl-button size="medium">Medium button</hl-button>
+          <hl-button size="large">Large button</hl-button>
+        </hl-stack>
+        <hl-link href="https://example.com/help" label="Read the help article" />
+      </hl-stack>
+      <hl-stack slot="footer" direction="horizontal" :gap="8">
+        <hl-button variant="secondary">Cancel</hl-button>
+        <hl-button variant="primary">Save section</hl-button>
+      </hl-stack>
+    </hl-section>
+
     <hl-section title="Overlays" description="Modal and drawer">
       <hl-stack direction="horizontal" :gap="8">
         <hl-button variant="primary" @click="modalOpen = true">Open modal</hl-button>
