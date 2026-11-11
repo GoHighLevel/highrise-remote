@@ -25,7 +25,7 @@ export {
   type CurrentLocation,
   type CurrentUser,
 } from './core/appUtils'
-export { auth } from './core/auth'
+export { auth, type UserDataHandle } from './core/auth'
 export { ui, type NotifyOptions, type UiHostApi } from './core/ui'
 export type { HostBridge } from './core/host'
 export { getContext, onContextChange, type ContextListener } from './core/context'

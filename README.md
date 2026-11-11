@@ -187,7 +187,7 @@ Everything is imported from `@gohighlevel/highrise-remote/vue`.
 | `createRemoteApp(App, { routes?, plugins?, setup? })` | Starts the app in the worker. Call once in `src/main.ts`. With `routes`, vue-router (memory history) is installed and the CRM URL follows the app's route. |
 | `context` | Read-only ref with the CRM context: `locationId`, `userId`, `locale` (`en_US`), `colorScheme`, and `contactId` on record surfaces. Null until the CRM renders the app. |
 | `formatLocale` | The CRM locale for `Intl` (`en-US`). |
-| `auth.getUserData()` | The CRM SSO payload for your app. |
+| `auth.getUserData()` | An opaque handle to the CRM SSO payload: it prints and serializes as `[redacted]`. Only `auth.signIn()` / `auth.fetch()` send it, to your backend. Never render it; read the user and location from your backend after sign-in. |
 | `auth.signIn()` | Posts `{ ssoPayload }` to your backend's `POST /auth/sso` and keeps the returned `{ token, expiresIn }` session. Paths resolve under the app base: the folder that holds `__sdk/` (`https://app.example/` normally, `https://host/prefix/` behind a path-prefixed proxy such as the App Studio preview). |
 | `auth.fetch(path, init?)` | `fetch` to your own backend with `Authorization: Bearer <session>`, `path` resolved under the app base. Signs in first when needed. Other origins, and paths outside the app base, are refused. |
 | `appUtils.getCurrentUser()`, `getCurrentLocation()`, `getCompany()`, `getCurrentRoute()` | CRM facts, as promises. |

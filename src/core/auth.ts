@@ -9,6 +9,27 @@ const DEFAULT_SESSION_SECONDS = 300
 /** Sign in again this long before the session expires. */
 const RENEW_EARLY_MS = 30_000
 
+/**
+ * What `auth.getUserData()` resolves to: an opaque handle. The SSO payload is a sign-in credential, so app code cannot
+ * read, print, log or serialize it; only `auth.signIn()` / `auth.fetch()` send it, to the app's own `/auth/sso`.
+ */
+export type UserDataHandle = Readonly<{ readonly __userDataHandle: unique symbol }>
+
+const REDACTED = '[redacted]'
+const payloads = new WeakMap<object, unknown>()
+
+function wrapUserData(payload: unknown): UserDataHandle {
+  const handle = Object.create(null) as Record<PropertyKey, unknown>
+  Object.defineProperties(handle, {
+    toString: { value: () => REDACTED },
+    toJSON: { value: () => REDACTED },
+    [Symbol.toPrimitive]: { value: () => REDACTED },
+    [Symbol.for('nodejs.util.inspect.custom')]: { value: () => REDACTED },
+  })
+  payloads.set(handle, payload)
+  return Object.freeze(handle) as unknown as UserDataHandle
+}
+
 let session: { readonly token: string; readonly expiresAt: number } | null = null
 let pending: Promise<string> | null = null
 
@@ -63,7 +84,7 @@ async function readSession(response: Response): Promise<{ token: string; expires
 
 async function exchange(): Promise<string> {
   const url = backendUrl('/auth/sso')
-  const ssoPayload = await auth.getUserData()
+  const ssoPayload = payloads.get(await auth.getUserData())
   const response = await fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -87,17 +108,20 @@ async function exchange(): Promise<string> {
  */
 export const auth = {
   /**
-   * The CRM's SSO payload for this app, from the host. Your backend decrypts it with the app's SSO key.
+   * An opaque handle to the CRM's SSO payload for this app. The payload is a sign-in credential: it prints and
+   * serializes as `[redacted]` and has no readable fields. Use `auth.signIn()` / `auth.fetch()`, which send it to your
+   * backend's `/auth/sso`; read the user and location from your backend after sign-in.
    *
    * @example
    * ```ts
-   * const ssoPayload = await auth.getUserData()
+   * await auth.signIn()
+   * const me = await (await auth.fetch('/api/me')).json()
    * ```
    */
-  getUserData(): Promise<unknown> {
+  async getUserData(): Promise<UserDataHandle> {
     const getUserData = hostBridge()?.getUserData
-    if (!getUserData) return Promise.reject(new Error('The host did not provide sign-in for this app'))
-    return callHost(() => getUserData())
+    if (!getUserData) throw new Error('The host did not provide sign-in for this app')
+    return wrapUserData(await callHost(() => getUserData()))
   },
 
   /**

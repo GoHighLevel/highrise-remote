@@ -52,8 +52,22 @@ describe('app base behind a path prefix', () => {
 })
 
 describe('auth.getUserData', () => {
-  it('returns the CRM SSO payload from the host', async () => {
-    await expect(auth.getUserData()).resolves.toBe('sso-payload')
+  it('returns an opaque handle: the app cannot read, print or serialize the SSO payload', async () => {
+    setHostBridge({ getUserData: async () => ({ appStudioTestIdentity: 'secret-token' }) })
+    const handle = await auth.getUserData()
+    expect(JSON.stringify(handle)).toBe('"[redacted]"')
+    expect(String(handle)).toBe('[redacted]')
+    expect(`${handle as unknown as string}`).toBe('[redacted]')
+    expect(Object.keys(handle as object)).toEqual([])
+    expect(Object.isFrozen(handle)).toBe(true)
+    expect(JSON.stringify({ handle })).not.toContain('secret-token')
+  })
+
+  it('signIn still sends the real payload the host returned', async () => {
+    setHostBridge({ getUserData: async () => ({ appStudioTestIdentity: 'secret-token' }) })
+    fetchMock.mockResolvedValue(json({ token: 'session-1' }))
+    await auth.signIn()
+    expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toEqual({ ssoPayload: { appStudioTestIdentity: 'secret-token' } })
   })
 
   it('fails clearly when the host gives no auth', async () => {
@@ -147,7 +161,9 @@ describe('auth over the sandbox channel', () => {
       runtime = startRemoteRuntime({ mount: () => ({ unmount: () => undefined }) }, { target })
     })
     await host.render({ bridge: { getUserData: async () => ({ payload: 'from-host' }) } })
-    await expect(auth.getUserData()).resolves.toEqual({ payload: 'from-host' })
+    fetchMock.mockResolvedValue(json({ token: 'session-1' }))
+    await auth.signIn()
+    expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toEqual({ ssoPayload: { payload: 'from-host' } })
     host.close()
   })
 })
