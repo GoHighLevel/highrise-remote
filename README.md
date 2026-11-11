@@ -172,6 +172,9 @@ function openContact(event: CustomEvent<Contact>) {
 - Value shapes: `hl-select`, `hl-advanced-select`, `hl-checkbox-group` and `hl-radio-group` `options` are `[{ label, value, description?, disabled? }]`; `hl-tree-select`, `hl-dropdown` and `hl-menu` options use `key` instead of `value` and may have `children`; `hl-data-table` `columns` is `[{ key, title, type? }]` with `type` one of `text`, `tag`, `date`, `currency`; `hl-tabs` `items` is `[{ value, label, disabled? }]` (render the panel for `value` yourself); `hl-breadcrumb` `items` is `[{ label, href? }]`; `hl-progress-steps` `steps` is `[{ title, subtitle?, status? }]`.
 - Dates and times are local strings: `hl-date-picker` `'YYYY-MM-DD'` (`type="daterange"`: `['YYYY-MM-DD', 'YYYY-MM-DD']`), `hl-time-picker` `'HH:mm'`, `hl-date-time-picker` `'YYYY-MM-DDTHH:mm'`. `hl-slider` with `range` takes and sends `[from, to]`. Colours are hex, `rgb()` or `hsl()` strings.
 - `hl-tooltip`, `hl-popover` and `hl-dropdown`: the children are the trigger; tooltip text goes in `content` (or `slot="content"`), popover content in `slot="content"`.
+- Icons are names, never SVG: `<hl-icon name="check" />`, and the `icon` field of `hl-content-switcher` options and of the look kit tags, take a name from `REMOTE_ICON_NAMES` (exported here). Other names render nothing.
+- Prefer the look kit for page states: `hl-status-tag` for statuses, `hl-empty-state` / `hl-error-state` / `hl-loading-skeleton` for the empty, error and loading states of a data view, `hl-stat-tile` for numbers, `hl-filter-tabs` for list filters, `hl-save-bar` for unsaved changes and `hl-setup-checklist` for onboarding. Buttons beside a page title go in `<hl-page-header>` with `slot="actions"`.
+- `hl-draggable-element`: give each item an `itemId` and the same `group`; `@drop` carries `{ itemId, targetId }`, reorder your array there.
 - Newer tags need a newer CRM HighRise (the catalogue's Since column). Use `host.supports(tag)` before relying on a tag above 0.15.5, and offer a fallback.
 - Notifications and the loading bar are calls, not tags: `ui.notify(...)`, `ui.loadingBar.start()`.
 - Booleans work either way: a bare `disabled` attribute means `true`, and `:disabled="false"` means `false`.
@@ -241,7 +244,7 @@ For host implementers (`@gohighlevel/highrise-remote-host`).
 
 <!-- tag-catalogue:start -->
 
-Generated from contract `1.0.0` by `npm run docs:catalogue`. Do not edit by hand.
+Generated from contract `1.1.0` by `npm run docs:catalogue`. Do not edit by hand.
 
 Since: the first HighRise version that renders the tag. A host on an older HighRise drops it; check `host.supports(tag)`.
 
@@ -262,7 +265,7 @@ Since: the first HighRise version that renders the tag. A host on an older HighR
 | `<hl-modal>` | 0.15.5 | `show` boolean, `title` string, `width` number | `@update-show`, `@close` | `footer` | `open`, `close` |
 | `<hl-data-table>` | 0.15.5 | `columns` array, `data` array, `loading` boolean, `striped` boolean | `@row-click` | - | - |
 | `<hl-grid>` | 0.15.5 | `columns` number, `gap` number, `minColumnWidth` number | - | - | - |
-| `<hl-page-header>` | 0.15.5 | `title` string, `description` string | - | - | - |
+| `<hl-page-header>` | 0.15.5 | `title` string, `description` string | - | `actions` | - |
 | `<hl-section>` | 0.15.5 | `title` string, `description` string | - | `footer` | - |
 | `<hl-form-item>` | 0.15.5 | `label` string, `required` boolean, `feedback` string, `status` string | - | - | - |
 | `<hl-date-picker>` | 0.15.5 | `value` string \| array, `placeholder` string, `clearable` boolean, `disabled` boolean, `type` string, `minDate` string, `maxDate` string | `@update-value` | - | - |
@@ -310,6 +313,29 @@ Since: the first HighRise version that renders the tag. A host on an older HighR
 | `<hl-input-group-label>` | 0.15.5 | `size` string | - | - | - |
 | `<hl-section-footer>` | 0.15.5 | `divider` boolean, `size` string | - | - | - |
 | `<hl-section-footer-item>` | 0.15.5 | `justify` string | - | - | - |
+| `<hl-icon>` | 0.15.5 | `name` string, `size` number \| string, `color` string | - | - | - |
+| `<hl-content-switcher>` | 0.15.5 | `value` string \| number \| boolean, `options` array, `size` string, `disabled` boolean, `onlyIcon` boolean | `@update-value` | - | - |
+| `<hl-tag-group>` | 0.15.5 | `value` array, `closable` boolean, `canAddTag` boolean, `max` number, `size` string, `round` boolean, `color` string, `bordered` boolean, `truncate` boolean, `disabled` boolean | `@update-value`, `@tag-click` | - | - |
+| `<hl-carousel>` | 0.15.5 | `items` array, `index` number, `autoPlay` boolean, `interval` number, `loop` boolean, `showArrow` boolean, `showDots` boolean, `dotType` string, `effect` string, `itemsPerView` number, `spaceBetweenItems` number, `size` string, `color` string | `@update-index` | - | - |
+| `<hl-advance-filter>` | 4.2.9 | `data` object, `columns` array | `@update-data` | - | - |
+| `<hl-code-editor>` | 0.15.5 | `value` string, `language` string, `readOnly` boolean, `hideGutters` boolean, `lineWrapping` boolean, `prettify` boolean, `resize` boolean, `size` string, `errors` array | `@update-value` | - | - |
+| `<hl-builder-space>` | 0.15.5 | `margin` object, `padding` object, `marginReadonly` boolean, `paddingReadonly` boolean, `errorMessage` string | `@update-value` | - | - |
+| `<hl-draggable-element>` | 0.15.5 | `itemId` string \| number, `group` string, `disabled` boolean, `bordered` boolean, `showHandler` boolean, `handlerPosition` string | `@drag-start`, `@drag-end`, `@drop` | - | - |
+| `<hl-sidebar-container>` | 3.4.1 | `collapsed` boolean, `position` string, `sidebarWidth` number, `overlay` boolean | `@update-collapsed` | `sidebar` | - |
+| `<hl-header-lite>` | 0.15.5 | `title` string, `subtitle` string, `closable` boolean, `size` string | `@close` | `icons`, `extra`, `right` | - |
+| `<hl-header-lite-item>` | 0.15.5 | `justify` string, `align` string, `size` string, `disabled` boolean | - | - | - |
+| `<hl-form>` | 0.15.5 | `size` string, `inline` boolean, `disabled` boolean, `labelPlacement` string, `showFeedback` boolean, `showRequireMark` boolean | `@submit` | - | - |
+| `<hl-menu-layout>` | 3.4.1 | `collapsed` boolean, `width` number, `collapsedWidth` number, `bordered` boolean, `showTrigger` boolean | `@update-collapsed` | `sider` | - |
+| `<hl-icon-picker>` | 3.4.1 | `types` array, `defaultTab` string | `@select` | - | - |
+| `<hl-table-drag-group>` | 3.4.1 | `options` array, `search` string, `disabled` boolean | `@reorder`, `@update-column-checked` | - | - |
+| `<hl-status-tag>` | 0.15.5 | `status` string, `label` string, `tones` object | - | - | - |
+| `<hl-empty-state>` | 0.15.5 | `icon` string, `title` string, `description` string, `actionLabel` string, `secondaryLabel` string, `tone` string | `@action`, `@secondary` | - | - |
+| `<hl-error-state>` | 0.15.5 | `title` string, `description` string, `variant` string, `retryLabel` string | `@retry` | - | - |
+| `<hl-loading-skeleton>` | 0.15.5 | `variant` string, `rows` number | - | - | - |
+| `<hl-save-bar>` | 0.15.5 | `dirty` boolean, `saving` boolean, `message` string, `saveLabel` string, `discardLabel` string | `@save`, `@discard` | - | - |
+| `<hl-setup-checklist>` | 0.15.5 | `title` string, `description` string, `steps` array | `@action` | - | - |
+| `<hl-filter-tabs>` | 0.15.5 | `value` string \| number, `options` array | `@update-value` | - | - |
+| `<hl-stat-tile>` | 0.15.5 | `label` string, `value` string \| number, `icon` string, `tone` string, `hint` string, `delta` string, `trend` string, `loading` boolean | - | - | - |
 
 <!-- tag-catalogue:end -->
 

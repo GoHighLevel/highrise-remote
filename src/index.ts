@@ -6,7 +6,7 @@
  *
  * @packageDocumentation
  */
-export { CONTRACT_VERSION, REMOTE_CONTRACT, REMOTE_TAGS, isRemoteTag } from '@gohighlevel/highrise-remote-contract'
+export { CONTRACT_VERSION, REMOTE_CONTRACT, REMOTE_ICON_NAMES, REMOTE_TAGS, isRemoteIconName, isRemoteTag } from '@gohighlevel/highrise-remote-contract'
 export type {
   ContextPatch,
   RemoteContext,
