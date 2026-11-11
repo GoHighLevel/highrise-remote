@@ -66,6 +66,30 @@
       <hl-swatch-tile value="#16a34a" />
       <hl-input-group><hl-input-group-label>https://</hl-input-group-label><hl-input value="example.com" /></hl-input-group>
       <hl-section-footer><hl-section-footer-item justify="end"><hl-button>Footer action</hl-button></hl-section-footer-item></hl-section-footer>
+      <!-- Contract 1.1. -->
+      <hl-icon name="check" />
+      <hl-content-switcher value="a" :options="options" />
+      <hl-tag-group :value="tagValues" />
+      <hl-carousel :items="slides" />
+      <hl-advance-filter :data="filterData" :columns="filterColumns" />
+      <hl-code-editor value="{}" language="json" />
+      <hl-builder-space :margin="spacing" :padding="spacing" />
+      <hl-draggable-element itemId="one" group="sink"><hl-text>Draggable</hl-text></hl-draggable-element>
+      <hl-sidebar-container><hl-text slot="sidebar">Sidebar</hl-text><hl-text>Sidebar main</hl-text></hl-sidebar-container>
+      <hl-header-lite title="Header lite" />
+      <hl-header-lite-item justify="end"><hl-text>Header item</hl-text></hl-header-lite-item>
+      <hl-form><hl-form-item label="Form field"><hl-input value="Form" /></hl-form-item></hl-form>
+      <hl-menu-layout><hl-menu slot="sider" value="a" :options="[{ key: 'a', label: 'Layout menu' }]" /><hl-text>Layout content</hl-text></hl-menu-layout>
+      <hl-icon-picker :types="['emojis']" />
+      <hl-table-drag-group :options="columnOptions" />
+      <hl-status-tag status="paid" />
+      <hl-empty-state title="Empty state" />
+      <hl-error-state title="Error state" />
+      <hl-loading-skeleton variant="list" :rows="2" />
+      <hl-save-bar :dirty="true" />
+      <hl-setup-checklist title="Setup" :steps="[{ id: 's1', title: 'Step one' }]" />
+      <hl-filter-tabs value="all" :options="[{ value: 'all', label: 'All' }]" />
+      <hl-stat-tile label="Stat tile" :value="3" />
     </hl-grid>
   </hl-stack>
 </template>
@@ -82,6 +106,12 @@ const options = [
   { label: 'Option A', value: 'a' },
   { label: 'Option B', value: 'b' },
 ]
+const tagValues = ['vip', 'renewal']
+const slides = [{ key: 'one', src: 'https://images.unsplash.com/photo-1497366216548-37526070297c?w=400', alt: 'Office' }]
+const filterData = { condition: 'AND', rules: [{ condition: 'AND', rules: [{ field: 'name', operator: 'contains', value: 'Row' }] }] }
+const filterColumns = [{ value: 'name', label: 'Name', columnType: 'string' }]
+const spacing = { top: '8px' }
+const columnOptions = [{ value: 'name', label: 'Name', checked: true }]
 const text = ref('Text')
 const selectValue = ref('a')
 const checked = ref(true)
