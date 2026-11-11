@@ -66,7 +66,8 @@
 
     <hl-section title="Forms" description="Each field in an hl-form-item">
       <hl-grid :columns="4" :gap="16">
-        <hl-form-item label="Client name"><hl-input :value="name" @update-value="name = $event.detail" /></hl-form-item>
+        <hl-form-item label="Client name"><hl-input :value="name" ariaLabel="Client name" ariaDescribedby="client-hint" testId="client-name" @update-value="name = $event.detail" /></hl-form-item>
+        <hl-text elementId="client-hint" size="sm">As it appears on the quote.</hl-text>
         <hl-form-item label="Verification code"><hl-input-otp :fields="6" /></hl-form-item>
         <hl-form-item label="Advanced select"><hl-advanced-select :value="'a'" :options="options" placeholder="Pick one" /></hl-form-item>
         <hl-form-item label="Tree select"><hl-tree-select :options="tree" placeholder="Pick a node" /></hl-form-item>
@@ -89,7 +90,7 @@
     <hl-section title="Data" description="Table with status tags and pagination">
       <hl-stack direction="vertical" :gap="12">
         <hl-text data-testid="row">Selected row: {{ selected }}</hl-text>
-        <hl-data-table :columns="columns" :data="pageRows" @row-click="selected = JSON.stringify($event.detail)" />
+        <hl-data-table ariaLabel="Quotes" :columns="columns" :data="pageRows" @row-click="selected = JSON.stringify($event.detail)" />
         <hl-pagination :page="page" :pageCount="3" :itemCount="25" :perPage="10" :showPerPage="true" @update-page="page = $event.detail" />
       </hl-stack>
     </hl-section>
@@ -119,13 +120,13 @@
 
     <hl-section title="More HighRise" description="Contract 1.1 components">
       <hl-stack direction="vertical" :gap="16">
-        <hl-stack direction="horizontal" :gap="8"><hl-icon name="check" :size="20" /><hl-icon name="calendar" :size="20" /><hl-icon name="trash" :size="20" color="#d92d20" /></hl-stack>
+        <hl-stack direction="horizontal" :gap="8"><hl-icon name="check" ariaLabel="Done" :size="20" /><hl-icon name="calendar" ariaLabel="Scheduled" :size="20" /><hl-icon name="trash" ariaLabel="Deleted" :size="20" color="#d92d20" /></hl-stack>
         <hl-content-switcher :value="period" :options="periodOptions" @update-value="period = $event.detail" />
         <hl-text>Period: {{ period }}</hl-text>
         <hl-tag-group :value="tags" :closable="true" @update-value="tags = $event.detail" />
         <hl-header-lite title="Quote Q-104" subtitle="Dana Whitfield" :closable="true" />
         <hl-form :inline="true" @submit="kitEvent = 'form submit'">
-          <hl-form-item label="Search"><hl-input :value="search" placeholder="Client or quote number" @update-value="search = $event.detail" /></hl-form-item>
+          <hl-form-item label="Search"><hl-input ariaLabel="Search quotes" :value="search" placeholder="Client or quote number" @update-value="search = $event.detail" /></hl-form-item>
         </hl-form>
         <hl-code-editor :value="code" language="json" @update-value="code = $event.detail" />
         <hl-carousel :items="slides" :showDots="true" />

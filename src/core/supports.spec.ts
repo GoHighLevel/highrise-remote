@@ -40,3 +40,16 @@ describe('host.supports', () => {
     expect(host.supports('hl-button')).toBe(true)
   })
 })
+
+describe('host.isAtLeast', () => {
+  it('compares the announced host contract version, for props added in a minor (global aria props are 1.1)', () => {
+    expect(host.isAtLeast('1.1.0')).toBe(false)
+    setHostAnnouncement({ contractVersion: '1.0.0', supportedTags: ['hl-button'] })
+    expect(host.isAtLeast('1.1.0')).toBe(false)
+    setHostAnnouncement({ contractVersion: '1.1.0', supportedTags: ['hl-button'] })
+    expect(host.isAtLeast('1.1.0')).toBe(true)
+    expect(host.isAtLeast('1.0.0')).toBe(true)
+    expect(host.isAtLeast('2.0.0')).toBe(false)
+    expect(host.isAtLeast('nope')).toBe(false)
+  })
+})

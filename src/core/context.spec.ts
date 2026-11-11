@@ -51,3 +51,13 @@ describe('context store', () => {
     expect(getContext()?.locale).toBe('en_US')
   })
 })
+
+describe('context: i18n fields (contract 1.1)', () => {
+  it('passes timezone, currency and direction through, typed', () => {
+    setContext({ ...VALID, locale: 'ar_EG', timezone: 'Africa/Cairo', currency: 'EGP', direction: 'rtl' })
+    const context = getContext()
+    expect(context?.direction).toBe('rtl')
+    expect(context?.timezone).toBe('Africa/Cairo')
+    expect(context?.currency).toBe('EGP')
+  })
+})
