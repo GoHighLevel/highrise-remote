@@ -14,10 +14,13 @@ const README = join(root, 'README.md')
 const code = (value) => `\`${value}\``
 const list = (values, format = code) => (values.length ? values.map(format).join(', ') : '-')
 
+/** Props every tag accepts (contract 1.1 `GLOBAL_PROPERTIES`), listed once instead of on every row. */
+export const GLOBAL_PROPS = ['ariaLabel', 'ariaLabelledby', 'ariaDescribedby', 'elementId', 'testId']
+
 /** The catalogue section (between the markers) for a contract. */
 export function renderCatalogue(contract, version) {
   const rows = Object.entries(contract).map(([tag, spec]) => {
-    const props = Object.entries(spec.properties).map(([name, type]) => `${code(name)} ${[type].flat().join(' \\| ')}`)
+    const props = Object.entries(spec.properties).filter(([name]) => !GLOBAL_PROPS.includes(name)).map(([name, type]) => `${code(name)} ${[type].flat().join(' \\| ')}`)
     return `| ${code(`<${tag}>`)} | ${spec.since} | ${props.length ? props.join(', ') : '-'} | ${list(spec.events, (event) => code(`@${event}`))} | ${list(spec.slots)} | ${list(spec.methods)} |`
   })
   return [
@@ -26,6 +29,8 @@ export function renderCatalogue(contract, version) {
     `Generated from contract ${code(version)} by ${code('npm run docs:catalogue')}. Do not edit by hand.`,
     '',
     'Since: the first HighRise version that renders the tag. A host on an older HighRise drops it; check `host.supports(tag)`.',
+    '',
+    `Every tag also accepts ${list(GLOBAL_PROPS)} (strings): accessible name, references to other elements by \`elementId\`, and \`data-testid="app-<testId>"\`. Hosts before contract 1.1 drop them; check \`host.isAtLeast('1.1.0')\`.`,
     '',
     '| Tag | Since | Props (type) | Events | Named slots | Methods |',
     '| --- | --- | --- | --- | --- | --- |',

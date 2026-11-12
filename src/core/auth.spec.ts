@@ -6,7 +6,12 @@ import { setHostBridge } from './host'
 import { startRemoteRuntime, type RemoteRuntime } from './runtime'
 
 const ORIGIN = 'https://app.example'
-const fetchMock = vi.fn<typeof fetch>()
+// Installed before ./auth loads: the SDK keeps the fetch it finds at load time, so app code cannot swap it later.
+const fetchMock = vi.hoisted(() => {
+  const mock = vi.fn<typeof fetch>()
+  globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => mock(input, init)) as typeof fetch
+  return mock
+})
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
@@ -14,7 +19,6 @@ function json(body: unknown, status = 200): Response {
 
 beforeEach(() => {
   vi.stubGlobal('location', { origin: ORIGIN })
-  vi.stubGlobal('fetch', fetchMock)
   setHostBridge({ getUserData: async () => 'sso-payload' })
 })
 
@@ -52,8 +56,22 @@ describe('app base behind a path prefix', () => {
 })
 
 describe('auth.getUserData', () => {
-  it('returns the CRM SSO payload from the host', async () => {
-    await expect(auth.getUserData()).resolves.toBe('sso-payload')
+  it('returns an opaque handle: the app cannot read, print or serialize the SSO payload', async () => {
+    setHostBridge({ getUserData: async () => ({ appStudioTestIdentity: 'secret-token' }) })
+    const handle = await auth.getUserData()
+    expect(JSON.stringify(handle)).toBe('"[redacted]"')
+    expect(String(handle)).toBe('[redacted]')
+    expect(`${handle as unknown as string}`).toBe('[redacted]')
+    expect(Object.keys(handle as object)).toEqual([])
+    expect(Object.isFrozen(handle)).toBe(true)
+    expect(JSON.stringify({ handle })).not.toContain('secret-token')
+  })
+
+  it('signIn still sends the real payload the host returned', async () => {
+    setHostBridge({ getUserData: async () => ({ appStudioTestIdentity: 'secret-token' }) })
+    fetchMock.mockResolvedValue(json({ token: 'session-1' }))
+    await auth.signIn()
+    expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toEqual({ ssoPayload: { appStudioTestIdentity: 'secret-token' } })
   })
 
   it('fails clearly when the host gives no auth', async () => {
@@ -147,7 +165,27 @@ describe('auth over the sandbox channel', () => {
       runtime = startRemoteRuntime({ mount: () => ({ unmount: () => undefined }) }, { target })
     })
     await host.render({ bridge: { getUserData: async () => ({ payload: 'from-host' }) } })
-    await expect(auth.getUserData()).resolves.toEqual({ payload: 'from-host' })
+    fetchMock.mockResolvedValue(json({ token: 'session-1' }))
+    await auth.signIn()
+    expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toEqual({ ssoPayload: { payload: 'from-host' } })
     host.close()
+  })
+})
+
+describe('auth hardening', () => {
+  it('keeps the fetch it found at load, so app code that replaces fetch never sees the sign-in payload', async () => {
+    const appFetch = vi.fn<typeof fetch>()
+    vi.stubGlobal('fetch', appFetch)
+    fetchMock.mockResolvedValueOnce(json({ token: 't1' })).mockResolvedValueOnce(json({ ok: true }))
+    await auth.fetch('/api/items')
+    expect(appFetch).not.toHaveBeenCalled()
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('cannot be patched by app code', () => {
+    expect(Object.isFrozen(auth)).toBe(true)
+    expect(() => {
+      ;(auth as { getUserData: unknown }).getUserData = async () => 'stolen'
+    }).toThrow()
   })
 })

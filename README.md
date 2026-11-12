@@ -166,12 +166,19 @@ function openContact(event: CustomEvent<Contact>) {
 
 - Use only the tags in the [tag catalogue](#tag-catalogue), plus your own Vue components built from them. Other `hl-*` tags are dropped by the CRM and reported. Check new tags first with `host.supports('hl-…')`.
 - No CSS, no `class` or `style` styling, no `<style>` blocks: the CRM styles everything. Use `hl-stack`, `hl-grid`, `hl-section` and `hl-card` for layout.
+  `v-show` works (the host applies `display: none`); other `:style` and `:class` values are accepted without errors and ignored.
 - No DOM APIs (`document`, `window.parent`, `localStorage`, `v-html`). The app runs in a worker.
 - Event payloads arrive in `event.detail`. `v-model` does not work on `hl-*` tags; bind `:value` and listen to `@update-value`, for example `@update-value="name = $event.detail"`.
 - Props carry plain data only (strings, numbers, booleans, arrays, plain objects). Functions, VNodes and DOM nodes are dropped and reported; Dates are sent as ISO strings.
 - Value shapes: `hl-select`, `hl-advanced-select`, `hl-checkbox-group` and `hl-radio-group` `options` are `[{ label, value, description?, disabled? }]`; `hl-tree-select`, `hl-dropdown` and `hl-menu` options use `key` instead of `value` and may have `children`; `hl-data-table` `columns` is `[{ key, title, type? }]` with `type` one of `text`, `tag`, `date`, `currency`; `hl-tabs` `items` is `[{ value, label, disabled? }]` (render the panel for `value` yourself); `hl-breadcrumb` `items` is `[{ label, href? }]`; `hl-progress-steps` `steps` is `[{ title, subtitle?, status? }]`.
 - Dates and times are local strings: `hl-date-picker` `'YYYY-MM-DD'` (`type="daterange"`: `['YYYY-MM-DD', 'YYYY-MM-DD']`), `hl-time-picker` `'HH:mm'`, `hl-date-time-picker` `'YYYY-MM-DDTHH:mm'`. `hl-slider` with `range` takes and sends `[from, to]`. Colours are hex, `rgb()` or `hsl()` strings.
 - `hl-tooltip`, `hl-popover` and `hl-dropdown`: the children are the trigger; tooltip text goes in `content` (or `slot="content"`), popover content in `slot="content"`.
+- Icons are names, never SVG: `<hl-icon name="check" />`, and the `icon` field of `hl-content-switcher` options and of the look kit tags, take a name from `REMOTE_ICON_NAMES` (exported here). Other names render nothing.
+- Prefer the look kit for page states: `hl-status-tag` for statuses, `hl-empty-state` / `hl-error-state` / `hl-loading-skeleton` for the empty, error and loading states of a data view, `hl-stat-tile` for numbers, `hl-filter-tabs` for list filters, `hl-save-bar` for unsaved changes and `hl-setup-checklist` for onboarding. Buttons beside a page title go in `<hl-page-header>` with `slot="actions"`.
+- `hl-draggable-element`: give each item an `itemId` and the same `group`; `@drop` carries `{ itemId, targetId }`, reorder your array there. Keyboard users press Alt + an arrow key on a focused item: handle `@move` (`{ itemId, direction }`) the same way.
+- Accessibility: give every icon-only button, icon, image and table an `ariaLabel`; give `hl-avatar` with a `src` an `alt`. To point at a visible label or hint, set `elementId` on it and `ariaLabelledby` / `ariaDescribedby` on the control (space-separated ids). Use `hl-page-header` for the page title and `hl-section` titles for sections: the CRM marks them as headings, moves focus to the page heading after `navigation.push`, and reads notifications aloud. Never show status by colour alone; `hl-status-tag` always has text.
+- Tests: `testId="save-quote"` renders `data-testid="app-save-quote"`.
+- Languages: format numbers, currencies and dates with `Intl` using `context.locale` (`formatLocale`), `context.timezone` and `context.currency`. The CRM sets the text direction (`context.direction`) and translates HighRise's own strings and date pickers.
 - Newer tags need a newer CRM HighRise (the catalogue's Since column). Use `host.supports(tag)` before relying on a tag above 0.15.5, and offer a fallback.
 - Notifications and the loading bar are calls, not tags: `ui.notify(...)`, `ui.loadingBar.start()`.
 - Booleans work either way: a bare `disabled` attribute means `true`, and `:disabled="false"` means `false`.
@@ -185,9 +192,9 @@ Everything is imported from `@gohighlevel/highrise-remote/vue`.
 | Export | What it does |
 | --- | --- |
 | `createRemoteApp(App, { routes?, plugins?, setup? })` | Starts the app in the worker. Call once in `src/main.ts`. With `routes`, vue-router (memory history) is installed and the CRM URL follows the app's route. |
-| `context` | Read-only ref with the CRM context: `locationId`, `userId`, `locale` (`en_US`), `colorScheme`, and `contactId` on record surfaces. Null until the CRM renders the app. |
+| `context` | Read-only ref with the CRM context: `locationId`, `userId`, `locale` (`en_US`), `colorScheme`, `contactId` on record surfaces, and (contract 1.1) `timezone`, `currency`, `direction` when the CRM knows them. Null until the CRM renders the app. |
 | `formatLocale` | The CRM locale for `Intl` (`en-US`). |
-| `auth.getUserData()` | The CRM SSO payload for your app. |
+| `auth.getUserData()` | An opaque handle to the CRM SSO payload: it prints and serializes as `[redacted]`. Only `auth.signIn()` / `auth.fetch()` send it, to your backend. Never render it; read the user and location from your backend after sign-in. |
 | `auth.signIn()` | Posts `{ ssoPayload }` to your backend's `POST /auth/sso` and keeps the returned `{ token, expiresIn }` session. Paths resolve under the app base: the folder that holds `__sdk/` (`https://app.example/` normally, `https://host/prefix/` behind a path-prefixed proxy such as the App Studio preview). |
 | `auth.fetch(path, init?)` | `fetch` to your own backend with `Authorization: Bearer <session>`, `path` resolved under the app base. Signs in first when needed. Other origins, and paths outside the app base, are refused. |
 | `appUtils.getCurrentUser()`, `getCurrentLocation()`, `getCompany()`, `getCurrentRoute()` | CRM facts, as promises. |
@@ -197,7 +204,7 @@ Everything is imported from `@gohighlevel/highrise-remote/vue`.
 | `ui.notify({ type?, title, description?, duration? })` | Shows a CRM notification (text only). Resolves `true` when shown, `false` when the CRM dropped it (more than 10 per 10 s). |
 | `ui.loadingBar.start()`, `finish()`, `error()` | Drives the CRM page's loading bar (more than 30 calls per 10 s are dropped). |
 | `navigation.push(path)`, `navigation.current` | Moves between your app's own routes. |
-| `host.supports(tag)`, `host.contractVersion` | Whether the CRM that renders the app renders a tag (it must announce the tag and accept this app's contract version). |
+| `host.supports(tag)`, `host.contractVersion`, `host.isAtLeast(version)` | Whether the CRM that renders the app renders a tag (it must announce the tag and accept this app's contract version), and whether its contract is at least a version (global props such as `ariaLabel` need `1.1.0`). |
 | `getContext()`, `onContextChange(listener)`, `toWireValue(value)` | Framework-neutral helpers, also in the core entry `@gohighlevel/highrise-remote`. |
 
 Errors from CRM calls arrive as plain `Error`s with only `name` and `message`.
@@ -241,9 +248,11 @@ For host implementers (`@gohighlevel/highrise-remote-host`).
 
 <!-- tag-catalogue:start -->
 
-Generated from contract `1.0.0` by `npm run docs:catalogue`. Do not edit by hand.
+Generated from contract `1.1.0` by `npm run docs:catalogue`. Do not edit by hand.
 
 Since: the first HighRise version that renders the tag. A host on an older HighRise drops it; check `host.supports(tag)`.
+
+Every tag also accepts `ariaLabel`, `ariaLabelledby`, `ariaDescribedby`, `elementId`, `testId` (strings): accessible name, references to other elements by `elementId`, and `data-testid="app-<testId>"`. Hosts before contract 1.1 drop them; check `host.isAtLeast('1.1.0')`.
 
 | Tag | Since | Props (type) | Events | Named slots | Methods |
 | --- | --- | --- | --- | --- | --- |
@@ -262,14 +271,14 @@ Since: the first HighRise version that renders the tag. A host on an older HighR
 | `<hl-modal>` | 0.15.5 | `show` boolean, `title` string, `width` number | `@update-show`, `@close` | `footer` | `open`, `close` |
 | `<hl-data-table>` | 0.15.5 | `columns` array, `data` array, `loading` boolean, `striped` boolean | `@row-click` | - | - |
 | `<hl-grid>` | 0.15.5 | `columns` number, `gap` number, `minColumnWidth` number | - | - | - |
-| `<hl-page-header>` | 0.15.5 | `title` string, `description` string | - | - | - |
+| `<hl-page-header>` | 0.15.5 | `title` string, `description` string | - | `actions` | - |
 | `<hl-section>` | 0.15.5 | `title` string, `description` string | - | `footer` | - |
 | `<hl-form-item>` | 0.15.5 | `label` string, `required` boolean, `feedback` string, `status` string | - | - | - |
 | `<hl-date-picker>` | 0.15.5 | `value` string \| array, `placeholder` string, `clearable` boolean, `disabled` boolean, `type` string, `minDate` string, `maxDate` string | `@update-value` | - | - |
 | `<hl-input-phone>` | 0.15.5 | `value` string, `countryCode` string, `disabled` boolean | `@update-value`, `@update-country-code` | - | - |
 | `<hl-tabs>` | 0.15.5 | `value` string, `items` array, `type` string, `size` string | `@update-value` | - | - |
 | `<hl-divider>` | 0.15.5 | - | - | - | - |
-| `<hl-avatar>` | 0.15.5 | `name` string, `src` string, `size` string | - | - | - |
+| `<hl-avatar>` | 0.15.5 | `name` string, `src` string, `size` string, `alt` string | - | - | - |
 | `<hl-checkbox>` | 0.15.5 | `checked` boolean, `label` string, `indeterminate` boolean, `disabled` boolean, `size` string | `@update-checked` | - | - |
 | `<hl-checkbox-group>` | 0.15.5 | `value` array, `options` array, `label` string, `direction` string, `disabled` boolean, `size` string | `@update-value` | - | - |
 | `<hl-checkbox-card>` | 0.15.5 | `checked` boolean, `title` string, `description` string, `value` string \| number, `disabled` boolean, `compact` boolean, `width` number | `@update-checked` | - | - |
@@ -310,6 +319,29 @@ Since: the first HighRise version that renders the tag. A host on an older HighR
 | `<hl-input-group-label>` | 0.15.5 | `size` string | - | - | - |
 | `<hl-section-footer>` | 0.15.5 | `divider` boolean, `size` string | - | - | - |
 | `<hl-section-footer-item>` | 0.15.5 | `justify` string | - | - | - |
+| `<hl-icon>` | 0.15.5 | `name` string, `size` number \| string, `color` string | - | - | - |
+| `<hl-content-switcher>` | 0.15.5 | `value` string \| number \| boolean, `options` array, `size` string, `disabled` boolean, `onlyIcon` boolean | `@update-value` | - | - |
+| `<hl-tag-group>` | 0.15.5 | `value` array, `closable` boolean, `canAddTag` boolean, `max` number, `size` string, `round` boolean, `color` string, `bordered` boolean, `truncate` boolean, `disabled` boolean | `@update-value`, `@tag-click` | - | - |
+| `<hl-carousel>` | 0.15.5 | `items` array, `index` number, `autoPlay` boolean, `interval` number, `loop` boolean, `showArrow` boolean, `showDots` boolean, `dotType` string, `effect` string, `itemsPerView` number, `spaceBetweenItems` number, `size` string, `color` string | `@update-index` | - | - |
+| `<hl-advance-filter>` | 4.2.9 | `data` object, `columns` array | `@update-data` | - | - |
+| `<hl-code-editor>` | 0.15.5 | `value` string, `language` string, `readOnly` boolean, `hideGutters` boolean, `lineWrapping` boolean, `prettify` boolean, `resize` boolean, `size` string, `errors` array | `@update-value` | - | - |
+| `<hl-builder-space>` | 0.15.5 | `margin` object, `padding` object, `marginReadonly` boolean, `paddingReadonly` boolean, `errorMessage` string | `@update-value` | - | - |
+| `<hl-draggable-element>` | 0.15.5 | `itemId` string \| number, `group` string, `disabled` boolean, `bordered` boolean, `showHandler` boolean, `handlerPosition` string | `@drag-start`, `@drag-end`, `@drop`, `@move` | - | - |
+| `<hl-sidebar-container>` | 3.4.1 | `collapsed` boolean, `position` string, `sidebarWidth` number, `overlay` boolean | `@update-collapsed` | `sidebar` | - |
+| `<hl-header-lite>` | 0.15.5 | `title` string, `subtitle` string, `closable` boolean, `size` string | `@close` | `icons`, `extra`, `right` | - |
+| `<hl-header-lite-item>` | 0.15.5 | `justify` string, `align` string, `size` string, `disabled` boolean | - | - | - |
+| `<hl-form>` | 0.15.5 | `size` string, `inline` boolean, `disabled` boolean, `labelPlacement` string, `showFeedback` boolean, `showRequireMark` boolean | `@submit` | - | - |
+| `<hl-menu-layout>` | 3.4.1 | `collapsed` boolean, `width` number, `collapsedWidth` number, `bordered` boolean, `showTrigger` boolean | `@update-collapsed` | `sider` | - |
+| `<hl-icon-picker>` | 3.4.1 | `types` array, `defaultTab` string | `@select` | - | - |
+| `<hl-table-drag-group>` | 3.4.1 | `options` array, `search` string, `disabled` boolean | `@reorder`, `@update-column-checked` | - | - |
+| `<hl-status-tag>` | 0.15.5 | `status` string, `label` string, `tones` object | - | - | - |
+| `<hl-empty-state>` | 0.15.5 | `icon` string, `title` string, `description` string, `actionLabel` string, `secondaryLabel` string, `tone` string | `@action`, `@secondary` | - | - |
+| `<hl-error-state>` | 0.15.5 | `title` string, `description` string, `variant` string, `retryLabel` string | `@retry` | - | - |
+| `<hl-loading-skeleton>` | 0.15.5 | `variant` string, `rows` number | - | - | - |
+| `<hl-save-bar>` | 0.15.5 | `dirty` boolean, `saving` boolean, `message` string, `saveLabel` string, `discardLabel` string | `@save`, `@discard` | - | - |
+| `<hl-setup-checklist>` | 0.15.5 | `title` string, `description` string, `steps` array | `@action` | - | - |
+| `<hl-filter-tabs>` | 0.15.5 | `value` string \| number, `options` array | `@update-value` | - | - |
+| `<hl-stat-tile>` | 0.15.5 | `label` string, `value` string \| number, `icon` string, `tone` string, `hint` string, `delta` string, `trend` string, `loading` boolean | - | - | - |
 
 <!-- tag-catalogue:end -->
 

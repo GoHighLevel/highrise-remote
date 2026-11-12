@@ -1,5 +1,6 @@
 import { createRemoteApp } from '@gohighlevel/highrise-remote/vue'
 import App from './App.vue'
+import GalleryPage from './pages/GalleryPage.vue'
 import IntakePage from './pages/IntakePage.vue'
 import KitchenSinkPage from './pages/KitchenSinkPage.vue'
 import LimitsPage from './pages/LimitsPage.vue'
@@ -15,5 +16,7 @@ createRemoteApp(App, {
     { path: '/scenarios/limits', component: LimitsPage },
     // Every contract tag once, plus the ui services.
     { path: '/scenarios/kitchen-sink', component: KitchenSinkPage },
+    // How an LLM-written page uses each tag, for visual checks.
+    { path: '/scenarios/gallery', component: GalleryPage },
   ],
 })
