@@ -1,10 +1,20 @@
 # Changelog
 
+## 0.1.0-next.2
+
+First published release since next.0 (next.1 was never published); includes everything below.
+
+- Contract 1.2 (`@gohighlevel/highrise-remote-contract` 0.4.0): layout token props on `hl-stack`, `hl-grid`, `hl-card`,
+  `hl-section` and `hl-text` (spacing, surface, border, radius, elevation, text tone, width), breakpoints on the app's
+  own area (`hideOn`, responsive grid `columns`) and the `dir` token.
+- `style` and `class` cross as reserved attributes so a host can use them later without a new SDK.
+- `publishConfig.registry` pins GitHub Packages: a plain `npm publish` never reaches public npm.
+
 ## 0.1.0-next.1
 
 - `auth.getUserData()` returns an opaque handle that prints and serializes as `[redacted]`; only `auth.signIn()` and
   `auth.fetch()` send the real payload.
-- Contract 1.1 (`@gohighlevel/highrise-remote-contract` 0.3.0): the rest of HighRise 4.8.5, the look kit, icons by
+- Contract 1.1: the rest of HighRise 4.8.5, the look kit, icons by
   name, `actions` slot on `hl-page-header`.
 - Global props on every tag: `ariaLabel`, `ariaLabelledby`, `ariaDescribedby`, `elementId`, `testId`; `alt` on
   `hl-avatar`; `@move` on `hl-draggable-element` for keyboard reordering.

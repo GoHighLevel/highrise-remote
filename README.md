@@ -356,7 +356,7 @@ npm run dev                              # http://localhost:5173/__sdk/sandbox, 
 npm run typecheck && npm test            # vue-tsc, and node --test for the stand-in backend
 ```
 
-The example installs the SDK from the packed tarball, not from source, so it runs what would be published. The host repo's integration suite (`highrise-remote-host`, `playground/e2e`) renders it with real HighRise. Publishing a `-next` pre-release to GitHub Packages (task P3.1) waits for the GitHub repos; until then the tarball stands in.
+The example installs the SDK from the packed tarball, not from source, so it runs what would be published. The host repo's integration suite (`highrise-remote-host`, `playground/e2e`) renders it with real HighRise. Pre-releases are published to GitHub Packages (org-private) with `--tag next`; `publishConfig.registry` pins that registry, so a plain `npm publish` never reaches public npm. Moving to public npm is a deliberate change to `publishConfig` at launch.
 
 Verified there: the dev-server module worker path (`/__sdk/worker.js` served through Vite's transform pipeline, with HMR client code inside the worker) works in Chromium, and the built `worker.js` (58.7 KB gzip for this example) works from `vite preview`.
 
