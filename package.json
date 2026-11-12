@@ -47,7 +47,7 @@
     "url": "git+https://github.com/GoHighLevel/highrise-remote.git"
   },
   "publishConfig": {
-    "access": "public"
+    "registry": "https://npm.pkg.github.com"
   },
   "scripts": {
     "build": "rm -rf dist && vite build && tsc -p tsconfig.build.json && node scripts/inline-contract-types.mjs",
@@ -86,7 +86,7 @@
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
-    "@gohighlevel/highrise-remote-contract": "^0.3.0",
+    "@gohighlevel/highrise-remote-contract": "^0.4.0",
     "@types/node": "22.20.5",
     "@vitejs/plugin-vue": "6.0.10",
     "@vitest/coverage-v8": "5.1.0",
