@@ -40,10 +40,6 @@ export const host = {
   },
 
   /**
-   * True when the host renders `tag`: it is a contract tag, the host announced it, and the host accepts this app's
-   * contract version. False before the host has rendered the app.
-   */
-  /**
    * True when the host's contract version is `version` or newer. Use it for props added in a minor, for example the
    * global `ariaLabel`, `elementId` and `testId` props (1.1.0). False before the host has rendered the app.
    *
@@ -61,6 +57,10 @@ export const host = {
     return have.patch >= wanted.patch
   },
 
+  /**
+   * True when the host renders `tag`: it is a contract tag, the host announced it, and the host accepts this app's
+   * contract version. False before the host has rendered the app.
+   */
   supports(tag: string): boolean {
     if (!announced || !isRemoteTag(tag) || !announced.tags.has(tag)) return false
     return checkCompatibility(CONTRACT_VERSION, announced.contractVersion).compatible

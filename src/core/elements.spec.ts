@@ -128,16 +128,45 @@ describe('defineRemoteElements', () => {
     expect(await modal.open()).toBe('opened')
   })
 
-  it('ignores style and class changes, which the host owns', () => {
-    const text = document.createElement('hl-text')
+  it('accepts every way Vue writes style and class without throwing (v-show, :style objects and strings, :class)', () => {
+    const text = document.createElement('hl-text') as HTMLElement
     expect(() => {
+      text.style.display = 'none'
       text.style.setProperty('color', 'red')
       text.style.removeProperty('color')
+      text.style.cssText = 'margin-top: 4px'
+      text.className = 'a b'
       text.classList.add('x')
-      text.classList.remove('x')
-      text.classList.toggle('x')
+      text.classList.remove('a')
+      text.classList.toggle('y')
     }).not.toThrow()
-    expect(text.classList.contains('x')).toBe(false)
-    expect(text.style.cssText).toBe('')
+    expect(text.style.cssText).toBe('margin-top: 4px')
+    expect(text.getAttribute('class')).toBe('b x y')
+  })
+
+  it('sends style and class to the host as reserved attributes, so v-show reaches the host', async () => {
+    const { receiver, root } = connectedRoot()
+    const text = document.createElement('hl-text') as HTMLElement
+    root.append(text)
+    text.style.display = 'none'
+    text.style.setProperty('color', 'red')
+    text.className = 'title'
+    await flush()
+    const node = findOne(receiver.root, 'hl-text')
+    expect(node.attributes.style).toBe('display: none; color: red')
+    expect(node.attributes.class).toBe('title')
+    text.style.removeProperty('display')
+    text.style.color = ''
+    await flush()
+    expect(findOne(receiver.root, 'hl-text').attributes.style).toBeUndefined()
+  })
+
+  it('sends a style set before the element is inserted (v-show on first render)', async () => {
+    const { receiver, root } = connectedRoot()
+    const text = document.createElement('hl-text') as HTMLElement
+    text.style.display = 'none'
+    root.append(text)
+    await flush()
+    expect(findOne(receiver.root, 'hl-text').attributes.style).toBe('display: none')
   })
 })

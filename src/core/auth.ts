@@ -15,6 +15,17 @@ const RENEW_EARLY_MS = 30_000
  */
 export type UserDataHandle = Readonly<{ readonly __userDataHandle: unique symbol }>
 
+/**
+ * The worker's `fetch` as it was when the SDK loaded, before any app code ran. Sign-in and backend calls use it, so app
+ * code that replaces `globalThis.fetch` never receives the SSO payload or the session token.
+ */
+const nativeFetch: typeof fetch | undefined = typeof globalThis.fetch === 'function' ? globalThis.fetch.bind(globalThis) : undefined
+
+function backendFetch(url: string, init: RequestInit): Promise<Response> {
+  if (!nativeFetch) return Promise.reject(new Error('This runtime has no fetch, so the app cannot call its backend'))
+  return nativeFetch(url, init)
+}
+
 const REDACTED = '[redacted]'
 const payloads = new WeakMap<object, unknown>()
 
@@ -84,8 +95,10 @@ async function readSession(response: Response): Promise<{ token: string; expires
 
 async function exchange(): Promise<string> {
   const url = backendUrl('/auth/sso')
-  const ssoPayload = payloads.get(await auth.getUserData())
-  const response = await fetch(url, {
+  const handle = await auth.getUserData()
+  if (!payloads.has(handle)) throw new Error('Sign-in failed: the user data handle is not from auth.getUserData()')
+  const ssoPayload = payloads.get(handle)
+  const response = await backendFetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ ssoPayload }),
@@ -157,9 +170,10 @@ export const auth = {
     const token = await auth.signIn()
     const headers = new Headers(init.headers)
     headers.set('Authorization', `Bearer ${token}`)
-    return fetch(url, { ...init, headers })
+    return backendFetch(url, { ...init, headers })
   },
 }
+Object.freeze(auth)
 
 /** Runtime and tests only: forgets the session, for example when the host changes. */
 export function resetSession(): void {

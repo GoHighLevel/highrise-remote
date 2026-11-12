@@ -166,6 +166,7 @@ function openContact(event: CustomEvent<Contact>) {
 
 - Use only the tags in the [tag catalogue](#tag-catalogue), plus your own Vue components built from them. Other `hl-*` tags are dropped by the CRM and reported. Check new tags first with `host.supports('hl-…')`.
 - No CSS, no `class` or `style` styling, no `<style>` blocks: the CRM styles everything. Use `hl-stack`, `hl-grid`, `hl-section` and `hl-card` for layout.
+  `v-show` works (the host applies `display: none`); other `:style` and `:class` values are accepted without errors and ignored.
 - No DOM APIs (`document`, `window.parent`, `localStorage`, `v-html`). The app runs in a worker.
 - Event payloads arrive in `event.detail`. `v-model` does not work on `hl-*` tags; bind `:value` and listen to `@update-value`, for example `@update-value="name = $event.detail"`.
 - Props carry plain data only (strings, numbers, booleans, arrays, plain objects). Functions, VNodes and DOM nodes are dropped and reported; Dates are sent as ISO strings.

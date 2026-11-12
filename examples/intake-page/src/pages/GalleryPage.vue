@@ -169,6 +169,11 @@
         <!-- remote-dom #742: modal.value.open() must resolve to the host's return value, not undefined. -->
         <hl-text data-testid="ref-modal-result">open() returned: {{ refModalResult }}</hl-text>
       </hl-stack>
+      <!-- v-show writes style.display in the worker; it must not stop the app mounting, and the host hides the element. -->
+      <hl-stack direction="horizontal" :gap="8">
+        <hl-button @click="detailsShown = !detailsShown">Toggle details</hl-button>
+        <hl-text v-show="detailsShown" :style="{ color: 'red' }" class="ignored">Details are visible</hl-text>
+      </hl-stack>
       <hl-modal :show="modalOpen" title="Confirm quote" @update-show="modalOpen = $event.detail">
         <hl-text>Send this quote to the client?</hl-text>
         <hl-button slot="footer" @click="modalOpen = false">Cancel</hl-button>
@@ -211,6 +216,7 @@ const page = ref(1)
 const pageRows = computed(() => rows.slice((page.value - 1) * 10, page.value * 10))
 const selected = ref('none')
 const modalOpen = ref(false)
+const detailsShown = ref(false)
 const refModal = ref<{ open(): Promise<unknown> } | null>(null)
 const refModalResult = ref('not called')
 async function openRefModal() {
