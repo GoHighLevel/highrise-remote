@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.1.0-next.3
+
+Built against `@gohighlevel/highrise-remote-contract` 0.5.0 (contract 1.2.0, unchanged).
+
+- `reselling.getPlans({ productCode?, productCodes? })` and `reselling.openCheckout({ productCode, planCode?, planId? })`
+  from the core and `/vue` entries: the CRM's plans and checkout. Both resolve to the CRM's payload or reject with
+  `ResellingError` (`name`, `code`, `message` only). Requests are checked with the contract parsers before they cross
+  (only the declared fields are sent) and replies with `parseResellingReply`.
+- Hosts without the reselling bridge (before `@gohighlevel/highrise-remote-host` 0.1.0-next.4, or a CRM surface that
+  does not sell plans) reject with code `failed`, "Not available here.". No contract version gate: availability is
+  the host's answer.
+- `HostBridge.reselling?: ResellingHostApi`; types `ResellingPlansRequest`, `ResellingCheckoutRequest`,
+  `ResellingReply`, `ResellingErrorCode`, `ResellingHostApi` re-exported from the contract.
+
 ## 0.1.0-next.2
 
 First published release since next.0 (next.1 was never published); includes everything below.
