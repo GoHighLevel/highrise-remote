@@ -18,3 +18,10 @@ describe('services', () => {
     expect(Object.keys(sdk.ui.loadingBar).sort()).toEqual(['error', 'finish', 'start'])
   })
 })
+
+describe('reselling', () => {
+  it('exposes getPlans, openCheckout and ResellingError', () => {
+    expect(Object.keys(sdk.reselling).sort()).toEqual(['getPlans', 'openCheckout'])
+    expect(new sdk.ResellingError('failed', 'x').name).toBe('ResellingError')
+  })
+})

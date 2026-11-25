@@ -1,3 +1,4 @@
+import type { ResellingHostApi } from '@gohighlevel/highrise-remote-contract'
 import type { AppUtilsHostApi } from './appUtils'
 import type { UiHostApi } from './ui'
 
@@ -15,6 +16,8 @@ export interface HostBridge {
   readonly appUtils?: AppUtilsHostApi
   /** Host side of `ui` (notifications, loading bar). */
   readonly ui?: UiHostApi
+  /** Host side of `reselling` (plans and checkout). Hosts before `@gohighlevel/highrise-remote-host` 0.1.0-next.4 do not send it. */
+  readonly reselling?: ResellingHostApi
 }
 
 let bridge: HostBridge | undefined

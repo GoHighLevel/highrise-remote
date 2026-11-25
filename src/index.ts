@@ -14,6 +14,11 @@ export type {
   RemotePropType,
   RemoteTag,
   RenderResult,
+  ResellingCheckoutRequest,
+  ResellingErrorCode,
+  ResellingHostApi,
+  ResellingPlansRequest,
+  ResellingReply,
 } from '@gohighlevel/highrise-remote-contract'
 export {
   appUtils,
@@ -27,6 +32,7 @@ export {
 } from './core/appUtils'
 export { auth, type UserDataHandle } from './core/auth'
 export { ui, type NotifyOptions, type UiHostApi } from './core/ui'
+export { reselling, ResellingError } from './core/reselling'
 export type { HostBridge } from './core/host'
 export { getContext, onContextChange, type ContextListener } from './core/context'
 export { host, type HostAnnouncement } from './core/supports'
