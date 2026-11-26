@@ -165,7 +165,7 @@ function openContact(event: CustomEvent<Contact>) {
 ## Rules for remote UI
 
 - Use only the tags in the [tag catalogue](#tag-catalogue), plus your own Vue components built from them. Other `hl-*` tags are dropped by the CRM and reported. Check new tags first with `host.supports('hl-…')`.
-- No CSS, no `class` or `style` styling, no `<style>` blocks: the CRM styles everything. Use `hl-stack`, `hl-grid`, `hl-section` and `hl-card` for layout, and layout tokens to adjust it: `padding`, `gap`, `align`, `justify`, `width`, `maxWidth`, `background`, `border`, `radius`, `elevation`, `hideOn`, `dir`, grid `columns` (`{ mobile, tablet, desktop, wide }`) and text `tone`, each a named value such as `padding="md"` (see the contract README for the full table). Breakpoints follow the width of your app's area in the CRM, not the browser window. Right-to-left is handled by the CRM; set `dir` only on a block that needs a different direction.
+- No CSS, no `class` or `style` styling, no `<style>` blocks: the CRM styles everything. Use `hl-stack`, `hl-grid`, `hl-section` and `hl-card` for layout, and layout tokens to adjust it: `padding`, `gap`, `align`, `justify`, `width`, `maxWidth`, `background`, `border`, `radius`, `elevation`, `hideOn`, `dir`, grid `columns` (`{ mobile, tablet, desktop, wide }`) and text `tone`, each a named value such as `padding="md"` (see [Layout tokens](#layout-tokens) for every value). Breakpoints follow the width of your app's area in the CRM, not the browser window. Right-to-left is handled by the CRM; set `dir` only on a block that needs a different direction.
 - `style` and `class` are reserved names. Writing them does not break the app (`v-show` and `:style` work): the host applies `display: none` from `v-show` and ignores other values today.
 - No DOM APIs (`document`, `window.parent`, `localStorage`, `v-html`). The app runs in a worker.
 - Event payloads arrive in `event.detail`. `v-model` does not work on `hl-*` tags; bind `:value` and listen to `@update-value`, for example `@update-value="name = $event.detail"`.
@@ -185,6 +185,35 @@ function openContact(event: CustomEvent<Contact>) {
 - Booleans work either way: a bare `disabled` attribute means `true`, and `:disabled="false"` means `false`.
 - Children of a tag go in its default slot; named slots use the `slot` attribute (`<hl-stack slot="footer">`).
 - Call a tag's methods through a template ref: `const modal = ref()` with `<hl-modal ref="modal">`, then `await modal.value.open()`.
+
+## Layout tokens
+
+Adjust layout with named values, never CSS. The CRM turns each value into CSS from its HighRise theme, so an agency's theme overrides (for example `--primary-600`) apply to your page too.
+
+| Prop | Values | Tags |
+|---|---|---|
+| `padding`, `paddingInline`, `paddingBlock` | `none` `xs` `sm` `md` `lg` `xl` (0 / 4 / 8 / 12 / 16 / 24 px) | containers |
+| `gap` | same scale, or pixels | `hl-stack`, `hl-grid` |
+| `align` | `start` `center` `end` `stretch` | `hl-stack`, `hl-grid` |
+| `justify` | `start` `center` `end` `between` | `hl-stack`, `hl-grid` |
+| `columns` | a number, or `{ mobile, tablet, desktop, wide }` (a missing breakpoint uses the nearest smaller one, else the nearest larger) | `hl-grid` |
+| `width` | `auto` `full` `half` `third` `quarter` | containers |
+| `maxWidth` | `none` `form` (768 px) `narrow` (480 px) | containers |
+| `background` | `default` `subdued` `muted` `brand` `success` `warning` `critical` | containers |
+| `border` | `none` `default` `strong` | containers |
+| `radius` | `none` `sm` `md` `lg` `full` | containers |
+| `elevation` | `none` `sm` `md` | containers |
+| `tone` | `default` `subdued` `muted` `brand` `success` `warning` `critical` | `hl-text` |
+| `hideOn` | `mobile` `tablet` `desktop` `wide` | containers, `hl-text` |
+| `dir` | `ltr` `rtl` `auto` | containers, `hl-text` |
+
+Containers: `hl-stack`, `hl-grid`, `hl-card`, `hl-section`, `hl-page-header`, `hl-form` and the look kit tags (`hl-status-tag`, `hl-empty-state`, `hl-error-state`, `hl-loading-skeleton`, `hl-save-bar`, `hl-setup-checklist`, `hl-filter-tabs`, `hl-stat-tile`).
+
+- **Breakpoints** follow the width of your app's area, not the browser window: `mobile` below 768 px, `tablet` 768-1023, `desktop` 1024-1439, `wide` from 1440. A card in a narrow sidebar is `mobile` even on a large screen.
+- **Right-to-left.** Spacing is logical (inline means start and end), so it mirrors. The CRM sets the direction; `dir` overrides it for one element and its children (`auto` follows the content). Direction-sensitive icons such as arrows are mirrored for you.
+- **Readable text.** `background` sets a text colour that reads on it. `tone` on text inside applies only where it stays readable on that background.
+- **Stable names.** A value never changes meaning and is never removed; newer CRM versions may add props or values. A CRM that does not know a value ignores it and the element keeps its default look.
+- **Reserved names.** `style` and `class` are reserved on every tag and ignored today. Even if styling is opened later, `position: fixed | absolute | sticky`, `z-index`, negative margins, `url()`, `@import`, `content` and `pointer-events` stay blocked, so an app can never cover or reach outside its area.
 
 ## API
 
