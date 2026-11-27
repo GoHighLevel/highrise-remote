@@ -261,7 +261,12 @@ The page carries a meta CSP (`default-src 'none'; script-src 'self'; worker-src 
 - on `/__sdk/sandbox`: `Content-Security-Policy: frame-ancestors <CRM origins>`, so only the CRM can embed it;
 - on `/__sdk/worker.js`: `Content-Security-Policy: connect-src 'self'`, so the app can only call its own backend.
 
-App Studio adds both headers for apps it hosts (task P5.6). Optionally, `highriseRemote({ hostOrigins: ['https://app.gohighlevel.com'] })` makes the sandbox ignore init messages from any other parent origin.
+**Restrict who can start your app.** Without both of the following, any web page can frame your sandbox and act as the CRM toward your app: it receives what your app renders and can hand it its own sign-in payload and context. `hostOrigins` is not optional hardening.
+
+- `highriseRemote({ hostOrigins: ['https://app.gohighlevel.com'] })`: the sandbox ignores start messages from any other parent origin. `vite build` warns when it is not set.
+- A `frame-ancestors` header on `/__sdk/sandbox` listing the same origins: the browser refuses to load the sandbox anywhere else.
+
+If your app is opened from agency whitelabel domains, a fixed list cannot name them all; do not rely on cookies for your backend's session in that case (use `auth.signIn()`, whose session lives only in the worker), so a page that frames your sandbox gets nothing it could not already see with its own sign-in. App Studio sends `connect-src 'self'` on `/__sdk/worker.js` for the apps it hosts, and `frame-ancestors` only where its CRM origins are configured.
 
 This package sends nothing to third parties. Telemetry is collected by the CRM host.
 
