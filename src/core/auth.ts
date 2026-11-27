@@ -43,6 +43,11 @@ function wrapUserData(payload: unknown): UserDataHandle {
 
 let session: { readonly token: string; readonly expiresAt: number } | null = null
 let pending: Promise<string> | null = null
+/**
+ * Bumped by `resetSession()` (a new host bridge). A sign-in started under an older generation is dropped when it
+ * finishes, so one host's session never serves another, even when its request was already in flight.
+ */
+let generation = 0
 
 function appOrigin(): string {
   const origin: unknown = (globalThis as { location?: { origin?: unknown } }).location?.origin
@@ -94,6 +99,7 @@ async function readSession(response: Response): Promise<{ token: string; expires
 }
 
 async function exchange(): Promise<string> {
+  const started = generation
   const url = backendUrl('/auth/sso')
   const handle = await auth.getUserData()
   if (!payloads.has(handle)) throw new Error('Sign-in failed: the user data handle is not from auth.getUserData()')
@@ -103,8 +109,10 @@ async function exchange(): Promise<string> {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ ssoPayload }),
   })
-  session = await readSession(response)
-  return session.token
+  const result = await readSession(response)
+  if (started !== generation) throw new Error('Sign-in dropped: the host bridge changed while it was in flight')
+  session = result
+  return result.token
 }
 
 /**
@@ -148,10 +156,12 @@ export const auth = {
    */
   signIn(): Promise<string> {
     if (session && session.expiresAt > Date.now()) return Promise.resolve(session.token)
-    pending ??= exchange().finally(() => {
-      pending = null
+    if (pending) return pending
+    const request: Promise<string> = exchange().finally(() => {
+      if (pending === request) pending = null
     })
-    return pending
+    pending = request
+    return request
   },
 
   /**
@@ -177,6 +187,7 @@ Object.freeze(auth)
 
 /** Runtime and tests only: forgets the session, for example when the host changes. */
 export function resetSession(): void {
+  generation += 1
   session = null
   pending = null
 }
