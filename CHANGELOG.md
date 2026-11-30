@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.0-next.4
+
+Built against `@gohighlevel/highrise-remote-contract` 0.5.0 (contract 1.2.0, unchanged). Security fixes from the
+pre-launch review, plus licensing.
+
+- Sign-in race (finding F2): a sign-in that finishes after the host bridge changed (`resetSession()`, or a new sign-in
+  started) is dropped instead of keeping its session token, and never overwrites or cancels a newer sign-in.
+- Sandbox framing (finding F1): `vite build` warns when the plugin's `hostOrigins` is unset, because the sandbox then
+  accepts any parent page. The README's hosting requirements describe the `frame-ancestors` header that limits which
+  pages can embed the sandbox.
+- The package is licensed under MIT (`LICENSE`), and the README documents the layout tokens.
+
 ## 0.1.0-next.3
 
 Built against `@gohighlevel/highrise-remote-contract` 0.5.0 (contract 1.2.0, unchanged).
