@@ -1,6 +1,6 @@
 {
   "name": "@gohighlevel/highrise-remote",
-  "version": "0.1.0-next.3",
+  "version": "0.1.0-next.4",
   "description": "Guest SDK for HighRise remote apps: write a Vue UI with hl-* tags that runs in a sandboxed worker while the HighLevel CRM renders it with its own HighRise components.",
   "license": "MIT",
   "type": "module",
