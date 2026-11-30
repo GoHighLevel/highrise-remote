@@ -10,6 +10,28 @@ permissions:
   packages: read
 
 jobs:
+  commit-emails:
+    # Security finding F3: a public repository must not carry corporate email addresses in commit metadata.
+    # Checks only the commits a pull request adds, so history rewritten before going public stays the baseline.
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: No corporate emails in new commits
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          found=$(git log --format='%h %ae %ce' "$BASE..$HEAD" | grep -i '@gohighlevel\.com' || true)
+          if [ -n "$found" ]; then
+            echo "These commits use a @gohighlevel.com author or committer email:"
+            echo "$found"
+            echo "Set a GitHub no-reply email for this repository (git config user.email <id>+<login>@users.noreply.github.com) and rewrite these commits."
+            exit 1
+          fi
+
   check:
     runs-on: ubuntu-latest
     steps:

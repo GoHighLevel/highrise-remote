@@ -160,6 +160,13 @@ export function highriseRemote(options: HighriseRemoteOptions = {}): Plugin {
       const candidates = options.entry ? [options.entry] : DEFAULT_ENTRIES
       const found = candidates.map((file) => (isAbsolute(file) ? file : join(resolved.root, file))).find(existsSync)
       entry = found ?? ''
+      if (resolved.command === 'build' && !isWorkerBuild && !resolved.build?.ssr && hostOrigins.length === 0) {
+        resolved.logger.warn(
+          '[highrise-remote] hostOrigins is not set: the sandbox accepts the start message from any page that frames it, ' +
+            'so any page can act as the CRM toward your app. Set highriseRemote({ hostOrigins }) and send a ' +
+            "frame-ancestors header on /__sdk/sandbox, or see the README's Hosting requirements.",
+        )
+      }
     },
 
     resolveId(source, importer) {

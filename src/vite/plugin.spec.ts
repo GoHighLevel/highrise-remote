@@ -88,6 +88,22 @@ describe('highriseRemote options', () => {
     expect(warn).toHaveBeenCalledWith(expect.stringMatching(/isCustomElement/))
   })
 
+  it('warns on a build without hostOrigins: any page could then start the sandbox (security finding F1)', () => {
+    const warn = vi.fn()
+    const hook = highriseRemote().configResolved as (config: ResolvedConfig) => void
+    hook({ plugins: [], root: FIXTURE, logger: { warn } as unknown as Logger, command: 'build', build: {} } as unknown as ResolvedConfig)
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/hostOrigins is not set.*any page/s))
+  })
+
+  it('does not warn when hostOrigins is set, or in the dev server', () => {
+    const warn = vi.fn()
+    const withOrigins = highriseRemote({ hostOrigins: ['https://app.gohighlevel.com'] }).configResolved as (config: ResolvedConfig) => void
+    withOrigins({ plugins: [], root: FIXTURE, logger: { warn } as unknown as Logger, command: 'build', build: {} } as unknown as ResolvedConfig)
+    const dev = highriseRemote().configResolved as (config: ResolvedConfig) => void
+    dev({ plugins: [], root: FIXTURE, logger: { warn } as unknown as Logger, command: 'serve' } as unknown as ResolvedConfig)
+    expect(warn).not.toHaveBeenCalledWith(expect.stringMatching(/hostOrigins/))
+  })
+
   it('imports the DOM polyfill before the app entry', async () => {
     const plugin = highriseRemote()
     const hook = plugin.configResolved as (config: ResolvedConfig) => void

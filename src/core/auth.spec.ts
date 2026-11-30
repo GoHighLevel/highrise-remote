@@ -132,6 +132,67 @@ describe('auth.signIn', () => {
   })
 })
 
+describe('a host bridge change while a sign-in is in flight (security finding F2)', () => {
+  function deferred() {
+    let resolve!: (response: Response) => void
+    const promise = new Promise<Response>((r) => (resolve = r))
+    return { promise, resolve }
+  }
+
+  it('drops the old sign-in instead of keeping its token after resetSession()', async () => {
+    const oldRequest = deferred()
+    fetchMock.mockReturnValueOnce(oldRequest.promise)
+    const oldSignIn = auth.signIn()
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
+
+    resetSession()
+    oldRequest.resolve(json({ token: 'token-for-bridge-A' }))
+
+    await expect(oldSignIn).rejects.toThrow(/host bridge changed/)
+    fetchMock.mockResolvedValueOnce(json({ token: 'token-for-bridge-B' }))
+    await expect(auth.signIn()).resolves.toBe('token-for-bridge-B')
+  })
+
+  it('never overwrites a newer sign-in that finished first', async () => {
+    const oldRequest = deferred()
+    fetchMock.mockReturnValueOnce(oldRequest.promise)
+    const oldSignIn = auth.signIn().catch((error: unknown) => error)
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
+
+    resetSession()
+    setHostBridge({ getUserData: async () => 'sso-payload-B' })
+    fetchMock.mockResolvedValueOnce(json({ token: 'token-for-bridge-B', expiresIn: 600 }))
+    await expect(auth.signIn()).resolves.toBe('token-for-bridge-B')
+
+    oldRequest.resolve(json({ token: 'token-for-bridge-A', expiresIn: 600 }))
+    await oldSignIn
+
+    await expect(auth.signIn()).resolves.toBe('token-for-bridge-B')
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('the old sign-in finishing does not cancel the new one in flight', async () => {
+    const oldRequest = deferred()
+    const newRequest = deferred()
+    fetchMock.mockReturnValueOnce(oldRequest.promise).mockReturnValueOnce(newRequest.promise)
+    const oldSignIn = auth.signIn().catch((error: unknown) => error)
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
+
+    resetSession()
+    const newSignIn = auth.signIn()
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
+    oldRequest.resolve(json({ token: 'token-for-bridge-A' }))
+    await oldSignIn
+
+    // A third caller joins the new request rather than starting another one.
+    const joined = auth.signIn()
+    newRequest.resolve(json({ token: 'token-for-bridge-B', expiresIn: 600 }))
+    await expect(newSignIn).resolves.toBe('token-for-bridge-B')
+    await expect(joined).resolves.toBe('token-for-bridge-B')
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+})
+
 describe('auth.fetch', () => {
   it('calls the app’s own backend with the session as a Bearer token', async () => {
     fetchMock.mockResolvedValueOnce(json({ token: 'session-1' })).mockResolvedValueOnce(json({ ok: true }))
