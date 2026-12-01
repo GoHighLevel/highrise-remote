@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.1.0-next.5
+
+Security finding F1 (the sandbox accepted the start message from any parent page): the sandbox now fails closed.
+Built against `@gohighlevel/highrise-remote-contract` 0.5.0 (contract 1.2.0, unchanged).
+
+**Breaking:** `highriseRemote()` without `hostOrigins` now fails `vite build`. Add your CRM origins:
+`highriseRemote({ hostOrigins: ['https://app.gohighlevel.com'] })`.
+
+- The relay refuses every parent origin it does not list. A sandbox page built without origins refuses every page
+  (it used to accept any page).
+- `hostOrigins` accepts `https://*.example.com` (any subdomain over https, never the apex) and `'launch-token'`
+  (`LAUNCH_TOKEN`): also accept the parent named in the launch token the CRM loads the sandbox with, for hosting that
+  verifies the token and sends `frame-ancestors` for it (App Studio). Without a token the sandbox then refuses every
+  parent that is not listed.
+- With fixed origins, `vite build` writes `dist/_headers` with `Content-Security-Policy: frame-ancestors <origins>` on
+  `/__sdk/sandbox` (Netlify, Cloudflare Pages and Workers static assets). An app that ships its own `_headers` is left
+  alone and the build prints the block to add. The README shows the `vercel.json` equivalent.
+- The dev server warns, instead of failing, when `hostOrigins` is not set.
+
 ## 0.1.0-next.4
 
 Built against `@gohighlevel/highrise-remote-contract` 0.5.0 (contract 1.2.0, unchanged). Security fixes from the

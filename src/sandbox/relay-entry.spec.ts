@@ -8,7 +8,7 @@ afterEach(() => {
 })
 
 describe('relay entry', () => {
-  it('starts the relay in the sandbox page, with worker.js next to the page', async () => {
+  it('starts the relay in the sandbox page for its configured host only, with worker.js next to the page', async () => {
     const created: string[] = []
     vi.stubGlobal(
       'Worker',
@@ -21,6 +21,10 @@ describe('relay entry', () => {
         terminate(): void {}
       },
     )
+    // The sandbox page as the plugin writes it: the allowed host origins sit on the relay's script tag.
+    const script = document.createElement('script')
+    script.setAttribute('data-host-origins', 'https://crm.example')
+    vi.spyOn(document, 'currentScript', 'get').mockReturnValue(script)
     const listeners: ((event: unknown) => void)[] = []
     vi.spyOn(window, 'addEventListener').mockImplementation((type: string, listener: unknown) => {
       if (type === 'message') listeners.push(listener as (event: unknown) => void)
@@ -29,6 +33,8 @@ describe('relay entry', () => {
 
     expect(listeners).toHaveLength(1)
     const { port1 } = new MessageChannel()
+    listeners[0]?.({ data: { type: INIT_MESSAGE }, origin: 'https://attacker.example', source: window.parent, ports: [port1] })
+    expect(created).toEqual([])
     listeners[0]?.({ data: { type: INIT_MESSAGE }, origin: 'https://crm.example', source: window.parent, ports: [port1] })
     expect(created).toEqual([new URL('worker.js', location.href).href])
   })

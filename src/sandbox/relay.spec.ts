@@ -1,6 +1,14 @@
 import { ERROR_MESSAGE, INIT_MESSAGE } from '@gohighlevel/highrise-remote-contract'
 import { afterEach, describe, expect, it } from 'vitest'
-import { startRelay, type RelayEvent, type RelayOptions, type RelayPort, type RelayWorker } from './relay'
+import {
+  LAUNCH_TOKEN,
+  launchParentFrom,
+  startRelay,
+  type RelayEvent,
+  type RelayOptions,
+  type RelayPort,
+  type RelayWorker,
+} from './relay'
 
 type Listener = (event: { data: unknown; message?: string }) => void
 
@@ -67,7 +75,8 @@ function setup(overrides: Partial<RelayOptions> = {}): Harness {
       },
     },
     workerUrl: 'https://my-app.example/__sdk/worker.js',
-    hostOrigins: [],
+    hostOrigins: [HOST],
+    launchParent: null,
     createWorker: () => {
       const worker = new FakeWorker()
       workers.push(worker)
@@ -119,6 +128,78 @@ describe('sandbox relay', () => {
     expect(relay.workers).toHaveLength(0)
     relay.dispatch({ data: { type: INIT_MESSAGE }, ports: [new FakePort()] })
     expect(relay.workers).toHaveLength(1)
+  })
+
+  describe('who may start the app (security finding F1)', () => {
+    const AGENCY = 'https://app.agency.com'
+    const MARKETPLACE = 'https://marketplace.gohighlevel.com'
+    const start = (relay: Harness, origin: string) =>
+      relay.dispatch({ data: { type: INIT_MESSAGE }, ports: [new FakePort()], origin })
+
+    it('fails closed: with no host origins configured, it refuses every parent', () => {
+      const relay = setup({ hostOrigins: [] })
+      start(relay, HOST)
+      start(relay, 'https://attacker.example')
+      expect(relay.workers).toHaveLength(0)
+      expect(relay.toParent).toEqual([])
+    })
+
+    it('launch-token: accepts only the parent named in the launch token the page was loaded with', () => {
+      const relay = setup({ hostOrigins: [LAUNCH_TOKEN], launchParent: AGENCY })
+      start(relay, 'https://attacker.example')
+      start(relay, HOST)
+      expect(relay.workers).toHaveLength(0)
+      start(relay, AGENCY)
+      expect(relay.workers).toHaveLength(1)
+    })
+
+    it('launch-token: refuses every parent when the page was loaded without a launch token', () => {
+      const relay = setup({ hostOrigins: [LAUNCH_TOKEN], launchParent: null })
+      start(relay, AGENCY)
+      start(relay, HOST)
+      expect(relay.workers).toHaveLength(0)
+    })
+
+    it('accepts https wildcard hosts, never their apex or look-alikes', () => {
+      const relay = setup({ hostOrigins: ['https://*.marketplace.gohighlevel.site'] })
+      start(relay, 'https://marketplace.gohighlevel.site')
+      start(relay, 'https://x.marketplace.gohighlevel.site.attacker.example')
+      start(relay, 'https://evilmarketplace.gohighlevel.site')
+      start(relay, 'http://x.marketplace.gohighlevel.site')
+      expect(relay.workers).toHaveLength(0)
+      start(relay, 'https://highrise.marketplace.gohighlevel.site')
+      expect(relay.workers).toHaveLength(1)
+    })
+
+    it('a fixed origin next to launch-token still works without a token (for example the App Studio builder)', () => {
+      const relay = setup({ hostOrigins: [LAUNCH_TOKEN, MARKETPLACE], launchParent: null })
+      start(relay, AGENCY)
+      expect(relay.workers).toHaveLength(0)
+      start(relay, MARKETPLACE)
+      expect(relay.workers).toHaveLength(1)
+    })
+  })
+
+  describe('launchParentFrom', () => {
+    const tokenWith = (claims: unknown) =>
+      `${btoa('{"alg":"EdDSA"}')}.${btoa(JSON.stringify(claims)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')}.sig`
+
+    it('reads the parent origin from the launch token in the page URL', () => {
+      expect(launchParentFrom(`?launch=${tokenWith({ parent: 'https://app.agency.com', app: 'x' })}`)).toBe(
+        'https://app.agency.com',
+      )
+    })
+
+    it.each([
+      ['no token', ''],
+      ['not a token', '?launch=abc'],
+      ['a non-https parent', `?launch=${tokenWith({ parent: 'http://app.agency.com' })}`],
+      ['a parent with a path', `?launch=${tokenWith({ parent: 'https://app.agency.com/x' })}`],
+      ['no parent', `?launch=${tokenWith({ app: 'x' })}`],
+      ['garbage payload', '?launch=a.%%%.c'],
+    ])('is null for %s', (_label, search) => {
+      expect(launchParentFrom(search)).toBeNull()
+    })
   })
 
   it('ignores messages that are not an init message', () => {

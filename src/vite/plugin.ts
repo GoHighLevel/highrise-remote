@@ -9,6 +9,9 @@ import { fileURLToPath } from 'node:url'
 import { build, type InlineConfig, type Plugin, type PluginOption, type ResolvedConfig } from 'vite'
 import { isRemoteElementTag } from './tags'
 import { RELAY_SCRIPT } from './relayScript.generated'
+import { LAUNCH_TOKEN } from '../sandbox/relay'
+
+export { LAUNCH_TOKEN }
 
 /**
  * Folder of the sandbox files, relative to the build output and the dev server root.
@@ -34,9 +37,12 @@ export interface HighriseRemoteOptions {
   /** The file that calls `createRemoteApp`, relative to the Vite root. Defaults to `src/main.ts`, then `src/main.js`. */
   readonly entry?: string
   /**
-   * CRM origins allowed to start the app (for example `https://app.gohighlevel.com`). The sandbox ignores init
-   * messages from any other parent origin. Empty (the default) accepts any parent; the hosting's
-   * `frame-ancestors` CSP header then decides who can embed the sandbox.
+   * Who may start the app. Required for `vite build` (security finding F1): the sandbox refuses every parent that is
+   * not listed. Entries are CRM origins (for example `https://app.gohighlevel.com`, or `https://*.gohighlevel.com` for
+   * its subdomains), and optionally `'launch-token'`
+   * ({@link LAUNCH_TOKEN}): also accept the parent named by the launch token the CRM loads the sandbox with. Use
+   * `'launch-token'` only on hosting that verifies the token and sends `frame-ancestors` for its parent (App Studio
+   * does). With origins only, the build also writes a `_headers` file with the matching `frame-ancestors` header.
    */
   readonly hostOrigins?: readonly string[]
 }
@@ -49,8 +55,18 @@ interface VuePluginApi {
   options?: VueTemplateOptions & Record<string, unknown>
 }
 
+/** `https://*.example.com`: every subdomain of example.com over https. */
+const WILDCARD_ORIGIN = /^https:\/\/\*(\.[a-z0-9-]+){2,}$/
+
 function checkOrigins(origins: readonly string[]): readonly string[] {
   for (const origin of origins) {
+    if (origin === LAUNCH_TOKEN) continue
+    if (origin.includes('*')) {
+      if (!WILDCARD_ORIGIN.test(origin)) {
+        throw new Error(`highriseRemote: hostOrigins must be origins like https://app.gohighlevel.com or https://*.gohighlevel.com, not "${origin}"`)
+      }
+      continue
+    }
     let parsed: URL | undefined
     try {
       parsed = new URL(origin)
@@ -68,6 +84,17 @@ function checkOrigins(origins: readonly string[]): readonly string[] {
 
 function escapeAttribute(value: string): string {
   return value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')
+}
+
+/**
+ * A `_headers` file (Netlify, Cloudflare Pages and Workers static assets) sending `frame-ancestors` for the configured
+ * origins on the sandbox page, or null when the hosting decides per launch token, or there are no fixed origins.
+ */
+export function frameAncestorsHeaders(hostOrigins: readonly string[]): string | null {
+  if (hostOrigins.includes(LAUNCH_TOKEN)) return null
+  if (hostOrigins.length === 0) return null
+  const header = `  Content-Security-Policy: frame-ancestors ${hostOrigins.join(' ')}\n`
+  return `/${SANDBOX_DIR}/sandbox\n${header}/${SANDBOX_DIR}/sandbox.html\n${header}`
 }
 
 /** The sandbox page. Its CSP is a meta tag; `frame-ancestors` can only be sent as a header by the hosting. */
@@ -132,7 +159,7 @@ async function flattenPlugins(plugins: PluginOption[] | undefined): Promise<Plug
  * import { defineConfig } from 'vite'
  *
  * export default defineConfig({
- *   plugins: [vue(), highriseRemote()],
+ *   plugins: [vue(), highriseRemote({ hostOrigins: ['https://app.gohighlevel.com'] })],
  * })
  * ```
  *
@@ -160,12 +187,12 @@ export function highriseRemote(options: HighriseRemoteOptions = {}): Plugin {
       const candidates = options.entry ? [options.entry] : DEFAULT_ENTRIES
       const found = candidates.map((file) => (isAbsolute(file) ? file : join(resolved.root, file))).find(existsSync)
       entry = found ?? ''
-      if (resolved.command === 'build' && !isWorkerBuild && !resolved.build?.ssr && hostOrigins.length === 0) {
-        resolved.logger.warn(
-          '[highrise-remote] hostOrigins is not set: the sandbox accepts the start message from any page that frames it, ' +
-            'so any page can act as the CRM toward your app. Set highriseRemote({ hostOrigins }) and send a ' +
-            "frame-ancestors header on /__sdk/sandbox, or see the README's Hosting requirements.",
-        )
+      if (hostOrigins.length === 0 && !isWorkerBuild && !resolved.build?.ssr) {
+        const missing =
+          "hostOrigins is not set, so the sandbox refuses every page. Set highriseRemote({ hostOrigins: ['https://app.gohighlevel.com'] }), " +
+          "or include 'launch-token' when your hosting verifies launch tokens (see the README's Hosting requirements)."
+        if (resolved.command === 'build') throw new Error(`highriseRemote: ${missing}`)
+        resolved.logger.warn(`[highrise-remote] ${missing}`)
       }
     },
 
@@ -235,6 +262,17 @@ export function highriseRemote(options: HighriseRemoteOptions = {}): Plugin {
         if (config?.command !== 'build' || config.build.ssr) return
         this.emitFile({ type: 'asset', fileName: `${SANDBOX_DIR}/sandbox.html`, source: sandboxHtml(hostOrigins) })
         this.emitFile({ type: 'asset', fileName: `${SANDBOX_DIR}/relay.js`, source: RELAY_SCRIPT })
+        const headers = frameAncestorsHeaders(hostOrigins)
+        if (!headers) return
+        const ownHeaders = '_headers' in bundle || (config.publicDir !== '' && existsSync(join(config.publicDir, '_headers')))
+        if (ownHeaders) {
+          config.logger.warn(
+            '[highrise-remote] Your app ships its own _headers, so highrise-remote did not write one. Add this block to it so only ' +
+              `the CRM can embed the sandbox (frame-ancestors):\n${headers}`,
+          )
+          return
+        }
+        this.emitFile({ type: 'asset', fileName: '_headers', source: headers })
       },
     },
 

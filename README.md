@@ -23,15 +23,18 @@ import { highriseRemote } from '@gohighlevel/highrise-remote/vite'
 import { defineConfig } from 'vite'
 
 export default defineConfig({
-  plugins: [vue(), highriseRemote()],
+  plugins: [vue(), highriseRemote({ hostOrigins: ['https://app.gohighlevel.com'] })],
 })
 ```
+
+`hostOrigins` is required: `vite build` fails without it, and the sandbox refuses every page it does not list (see [Hosting requirements](#hosting-requirements)).
 
 The plugin:
 
 - tells Vue that `hl-*` tags are remote elements, not components;
 - builds `src/main.ts` (or `src/main.js`, or `highriseRemote({ entry })`) into `dist/__sdk/worker.js`;
 - writes `dist/__sdk/sandbox.html` and `dist/__sdk/relay.js`, the page the CRM loads in a hidden iframe;
+- writes `dist/_headers` with `frame-ancestors` for your `hostOrigins` on the sandbox page (Netlify, Cloudflare Pages and Workers static assets read it), unless your app ships its own `_headers`, in which case it prints the block to add;
 - serves the same files from `vite` dev at `/__sdk/sandbox`, `/__sdk/relay.js` and `/__sdk/worker.js`.
 
 `index.html` is built as usual. Do not load `src/main.ts` from it: the app only runs inside the CRM.
@@ -261,16 +264,29 @@ The page carries a meta CSP (`default-src 'none'; script-src 'self'; worker-src 
 - on `/__sdk/sandbox`: `Content-Security-Policy: frame-ancestors <CRM origins>`, so only the CRM can embed it;
 - on `/__sdk/worker.js`: `Content-Security-Policy: connect-src 'self'`, so the app can only call its own backend.
 
-**Restrict who can start your app.** Without both of the following, any web page can frame your sandbox and act as the CRM toward your app: it receives what your app renders and can hand it its own sign-in payload and context. `hostOrigins` is not optional hardening.
+**Restrict who can start your app.** Without both of the following, any web page can frame your sandbox and act as the CRM toward your app: it receives what your app renders and can hand it its own sign-in payload and context.
 
-- `highriseRemote({ hostOrigins: ['https://app.gohighlevel.com'] })`: the sandbox ignores start messages from any other parent origin. `vite build` warns when it is not set.
-- A `frame-ancestors` header on `/__sdk/sandbox` listing the same origins: the browser refuses to load the sandbox anywhere else.
+- `highriseRemote({ hostOrigins: ['https://app.gohighlevel.com'] })`: the sandbox refuses start messages from every parent origin it does not list. It fails closed: `vite build` stops when `hostOrigins` is missing or empty, and a sandbox page built without origins refuses every page.
+- A `frame-ancestors` header on `/__sdk/sandbox` listing the same origins: the browser refuses to load the sandbox anywhere else. The build writes it to `dist/_headers`. On Vercel, add it to `vercel.json`:
+
+```json
+{
+  "headers": [
+    {
+      "source": "/__sdk/sandbox(.html)?",
+      "headers": [{ "key": "Content-Security-Policy", "value": "frame-ancestors https://app.gohighlevel.com" }]
+    }
+  ]
+}
+```
 
 If your app is opened from agency whitelabel domains, a fixed list cannot name them all; do not rely on cookies for your backend's session in that case (use `auth.signIn()`, whose session lives only in the worker), so a page that frames your sandbox gets nothing it could not already see with its own sign-in.
 
 **Launch tokens.** For whitelabel domains, the CRM loads the sandbox as `/__sdk/sandbox?launch=<token>`. The token is a short-lived (two minutes) EdDSA-signed JWT from HighLevel that names your app (`app`) and the origin of the CRM page that opened it (`parent`), which is either a HighLevel domain or the agency's own whitelabel domain. A host that checks the signature, the audience `highrise-remote-sandbox`, the app id and the expiry can answer with `frame-ancestors <parent>`, which is exact even on whitelabel domains.
 
-App Studio does this for the apps it hosts: it sends `connect-src 'self'` on `/__sdk/worker.js` and, for a valid launch token, `frame-ancestors <parent>` and `Cache-Control: no-store` on `/__sdk/sandbox`. Refusing a sandbox request without a valid token is being rolled out. Verifying launch tokens on your own hosting (public keys and a helper) is not available yet; until it is, use `hostOrigins` and a fixed `frame-ancestors` list.
+Add `'launch-token'` to `hostOrigins` (`highriseRemote({ hostOrigins: ['launch-token'] })`, exported as `LAUNCH_TOKEN`) and the sandbox also accepts the parent named in the token it was loaded with, and refuses every page when it was loaded without one. The sandbox reads the token but cannot check its signature, so add `'launch-token'` only when your hosting verifies the token and answers with `frame-ancestors <parent>`. With `'launch-token'`, the build writes no `_headers`: the header depends on the token.
+
+App Studio does this for the apps it hosts: its apps list `'launch-token'`, and it sends `connect-src 'self'` on `/__sdk/worker.js` and, for a valid launch token, `frame-ancestors <parent>` and `Cache-Control: no-store` on `/__sdk/sandbox`, refusing the sandbox (403) without one. Verifying launch tokens on your own hosting (public keys and a helper) is not available yet; until it is, use fixed `hostOrigins` and the `_headers` file.
 
 This package sends nothing to third parties. Telemetry is collected by the CRM host.
 
