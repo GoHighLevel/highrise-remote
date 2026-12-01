@@ -39,15 +39,67 @@ export interface RelayWindow {
   removeEventListener(type: 'message', listener: (event: RelayEvent) => void): void
 }
 
+/**
+ * A `hostOrigins` entry: also accept the parent named by the launch token the sandbox page was loaded with
+ * (`/__sdk/sandbox?launch=<token>`). The relay reads the token's `parent` claim but cannot check its signature, so use it
+ * only on hosting that verifies the token and answers with `frame-ancestors <parent>` (App Studio does).
+ */
+export const LAUNCH_TOKEN = 'launch-token'
+
 /** Everything {@link startRelay} needs, injected so it can be tested without a browser. */
 export interface RelayOptions {
   readonly window: RelayWindow
   /** The app's worker script, normally `./worker.js` next to the sandbox page. */
   readonly workerUrl: string
-  /** CRM origins allowed to start the app. Empty means any parent; `frame-ancestors` CSP then limits who can embed. */
+  /**
+   * CRM origins allowed to start the app (`https://app.example.com`, or `https://*.example.com` for its subdomains), and
+   * optionally {@link LAUNCH_TOKEN}. Empty refuses every parent (fail closed, security finding F1).
+   */
   readonly hostOrigins: readonly string[]
+  /** The `parent` claim of the page's launch token, or null when it was loaded without one. */
+  readonly launchParent: string | null
   createWorker(url: string): RelayWorker
   postToParent(message: unknown, targetOrigin: string): void
+}
+
+/** A plain https origin, nothing more. */
+const HTTPS_ORIGIN = /^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)+(:\d+)?$/
+
+/**
+ * The `parent` claim of the launch token in a page URL's query (`?launch=<jwt>`), or null. Not a signature check: the
+ * hosting does that before serving the page.
+ */
+export function launchParentFrom(search: string): string | null {
+  const token = new URLSearchParams(search).get('launch')
+  const payload = token?.split('.')[1]
+  if (!payload) return null
+  try {
+    const json = atob(payload.replace(/-/g, '+').replace(/_/g, '/'))
+    const claims: unknown = JSON.parse(json)
+    const parent = isRecord(claims) ? claims.parent : undefined
+    return typeof parent === 'string' && HTTPS_ORIGIN.test(parent) ? parent : null
+  } catch {
+    return null
+  }
+}
+
+/** An `https://*.example.com` entry: any subdomain of `example.com` over https, never `example.com` itself. */
+function matchesWildcard(pattern: string, origin: string): boolean {
+  if (!pattern.startsWith('https://*.') || !origin.startsWith('https://')) return false
+  const suffix = pattern.slice('https://*'.length)
+  const host = origin.slice('https://'.length)
+  return host.endsWith(suffix) && host.length > suffix.length && /^[a-z0-9.-]+(:\d+)?$/.test(host)
+}
+
+function mayStart(options: RelayOptions, origin: string): boolean {
+  for (const entry of options.hostOrigins) {
+    if (entry === LAUNCH_TOKEN) {
+      if (options.launchParent !== null && options.launchParent === origin) return true
+    } else if (entry === origin || matchesWildcard(entry, origin)) {
+      return true
+    }
+  }
+  return false
 }
 
 function isRecord(input: unknown): input is Record<string, unknown> {
@@ -66,7 +118,7 @@ export function startRelay(options: RelayOptions): () => void {
 
   const onMessage = (event: RelayEvent) => {
     if (event.source !== scope.parent) return
-    if (options.hostOrigins.length > 0 && !options.hostOrigins.includes(event.origin)) return
+    if (!mayStart(options, event.origin)) return
     if (!isRecord(event.data) || event.data.type !== INIT_MESSAGE) return
 
     const report = (message: string) =>
@@ -100,7 +152,10 @@ export function startRelay(options: RelayOptions): () => void {
   }
 }
 
-/** Starts the relay in the sandbox page. Reads the allowed host origins from the script tag's `data-host-origins`. */
+/**
+ * Starts the relay in the sandbox page. Reads the allowed host origins from the script tag's `data-host-origins`, and
+ * the launch token's parent from the page URL.
+ */
 export function startRelayInWindow(): () => void {
   const script = document.currentScript
   const base = script instanceof HTMLScriptElement && script.src ? script.src : location.href
@@ -109,6 +164,7 @@ export function startRelayInWindow(): () => void {
     window: window as unknown as RelayWindow,
     workerUrl: new URL('worker.js', base).href,
     hostOrigins,
+    launchParent: launchParentFrom(location.search),
     createWorker: (url) => new Worker(url, { type: 'module', name: 'highrise-remote-app' }) as unknown as RelayWorker,
     postToParent: (message, targetOrigin) => window.parent.postMessage(message, targetOrigin),
   })

@@ -3,5 +3,5 @@
  *
  * @packageDocumentation
  */
-export { highriseRemote, SANDBOX_DIR, type HighriseRemoteOptions } from './plugin'
+export { highriseRemote, LAUNCH_TOKEN, SANDBOX_DIR, type HighriseRemoteOptions } from './plugin'
 export { isRemoteElementTag } from './tags'
