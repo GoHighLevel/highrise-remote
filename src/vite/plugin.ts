@@ -88,13 +88,15 @@ function escapeAttribute(value: string): string {
 
 /**
  * A `_headers` file (Netlify, Cloudflare Pages and Workers static assets) sending `frame-ancestors` for the configured
- * origins on the sandbox page, or null when the hosting decides per launch token, or there are no fixed origins.
+ * origins on the sandbox page under Vite's absolute `base` (default `/`), or null when the hosting decides per launch
+ * token, or there are no fixed origins.
  */
-export function frameAncestorsHeaders(hostOrigins: readonly string[]): string | null {
+export function frameAncestorsHeaders(hostOrigins: readonly string[], base = '/'): string | null {
   if (hostOrigins.includes(LAUNCH_TOKEN)) return null
   if (hostOrigins.length === 0) return null
+  const prefix = base.endsWith('/') ? base : `${base}/`
   const header = `  Content-Security-Policy: frame-ancestors ${hostOrigins.join(' ')}\n`
-  return `/${SANDBOX_DIR}/sandbox\n${header}/${SANDBOX_DIR}/sandbox.html\n${header}`
+  return `${prefix}${SANDBOX_DIR}/sandbox\n${header}${prefix}${SANDBOX_DIR}/sandbox.html\n${header}`
 }
 
 /** The sandbox page. Its CSP is a meta tag; `frame-ancestors` can only be sent as a header by the hosting. */
@@ -262,7 +264,15 @@ export function highriseRemote(options: HighriseRemoteOptions = {}): Plugin {
         if (config?.command !== 'build' || config.build.ssr) return
         this.emitFile({ type: 'asset', fileName: `${SANDBOX_DIR}/sandbox.html`, source: sandboxHtml(hostOrigins) })
         this.emitFile({ type: 'asset', fileName: `${SANDBOX_DIR}/relay.js`, source: RELAY_SCRIPT })
-        const headers = frameAncestorsHeaders(hostOrigins)
+        if (frameAncestorsHeaders(hostOrigins) && !config.base.startsWith('/')) {
+          config.logger.warn(
+            `[highrise-remote] With a relative base (${config.base}) the sandbox's URL path is not known at build time, ` +
+              `so no _headers was written. Have your hosting send Content-Security-Policy: frame-ancestors ` +
+              `${hostOrigins.join(' ')} on __sdk/sandbox.`,
+          )
+          return
+        }
+        const headers = frameAncestorsHeaders(hostOrigins, config.base)
         if (!headers) return
         const ownHeaders = '_headers' in bundle || (config.publicDir !== '' && existsSync(join(config.publicDir, '_headers')))
         if (ownHeaders) {

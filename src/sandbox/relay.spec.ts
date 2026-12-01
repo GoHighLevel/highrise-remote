@@ -171,6 +171,19 @@ describe('sandbox relay', () => {
       expect(relay.workers).toHaveLength(1)
     })
 
+    it('never matches the opaque origin "null" or the literal launch-token entry', () => {
+      const relay = setup({ hostOrigins: [LAUNCH_TOKEN, HOST], launchParent: null })
+      start(relay, 'null')
+      start(relay, LAUNCH_TOKEN)
+      expect(relay.workers).toHaveLength(0)
+    })
+
+    it('refuses a ported origin against a wildcard entry without a port', () => {
+      const relay = setup({ hostOrigins: ['https://*.marketplace.gohighlevel.site'] })
+      start(relay, 'https://highrise.marketplace.gohighlevel.site:8443')
+      expect(relay.workers).toHaveLength(0)
+    })
+
     it('a fixed origin next to launch-token still works without a token (for example the App Studio builder)', () => {
       const relay = setup({ hostOrigins: [LAUNCH_TOKEN, MARKETPLACE], launchParent: null })
       start(relay, AGENCY)
@@ -183,6 +196,12 @@ describe('sandbox relay', () => {
   describe('launchParentFrom', () => {
     const tokenWith = (claims: unknown) =>
       `${btoa('{"alg":"EdDSA"}')}.${btoa(JSON.stringify(claims)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')}.sig`
+
+    it('keeps a parent with a port', () => {
+      expect(launchParentFrom(`?launch=${tokenWith({ parent: 'https://app.agency.com:8443' })}`)).toBe(
+        'https://app.agency.com:8443',
+      )
+    })
 
     it('reads the parent origin from the launch token in the page URL', () => {
       expect(launchParentFrom(`?launch=${tokenWith({ parent: 'https://app.agency.com', app: 'x' })}`)).toBe(
@@ -197,6 +216,9 @@ describe('sandbox relay', () => {
       ['a parent with a path', `?launch=${tokenWith({ parent: 'https://app.agency.com/x' })}`],
       ['no parent', `?launch=${tokenWith({ app: 'x' })}`],
       ['garbage payload', '?launch=a.%%%.c'],
+      ['an uppercase parent', `?launch=${tokenWith({ parent: 'https://APP.agency.com' })}`],
+      ['a parent with userinfo', `?launch=${tokenWith({ parent: 'https://u@app.agency.com' })}`],
+      ['a parent with a trailing newline', `?launch=${tokenWith({ parent: 'https://app.agency.com\n' })}`],
     ])('is null for %s', (_label, search) => {
       expect(launchParentFrom(search)).toBeNull()
     })

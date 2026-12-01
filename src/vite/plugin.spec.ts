@@ -56,6 +56,22 @@ describe('highriseRemote build', () => {
     expect(read('launch', '__sdk/sandbox.html')).toContain(`data-host-origins="${LAUNCH_TOKEN} ${HOST}"`)
   })
 
+  it('writes the _headers rules under the app\'s base path', { timeout: 30_000 }, async () => {
+    await build(inline('based', { base: '/my-app/' }))
+    expect(read('based', '_headers')).toBe(
+      `/my-app/__sdk/sandbox\n  Content-Security-Policy: frame-ancestors ${HOST}\n` +
+        `/my-app/__sdk/sandbox.html\n  Content-Security-Policy: frame-ancestors ${HOST}\n`,
+    )
+  })
+
+  it('writes no _headers for a relative base, and warns that the hosting must send frame-ancestors', { timeout: 30_000 }, async () => {
+    const warn = vi.fn()
+    const logger = { warn, warnOnce: warn, info: vi.fn(), error: vi.fn(), clearScreen: vi.fn(), hasWarned: false, hasErrorLogged: () => false } as unknown as Logger
+    await build(inline('relative', { base: './', customLogger: logger, logLevel: 'warn' }))
+    expect(existsSync(join(OUTPUT, 'relative/_headers'))).toBe(false)
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/relative base.*frame-ancestors/s))
+  })
+
   it('leaves an app\'s own _headers alone and warns instead', { timeout: 30_000 }, async () => {
     const publicDir = join(OUTPUT, 'own-headers-public')
     mkdirSync(publicDir, { recursive: true })

@@ -15,8 +15,9 @@ Built against `@gohighlevel/highrise-remote-contract` 0.5.0 (contract 1.2.0, unc
   verifies the token and sends `frame-ancestors` for it (App Studio). Without a token the sandbox then refuses every
   parent that is not listed.
 - With fixed origins, `vite build` writes `dist/_headers` with `Content-Security-Policy: frame-ancestors <origins>` on
-  `/__sdk/sandbox` (Netlify, Cloudflare Pages and Workers static assets). An app that ships its own `_headers` is left
-  alone and the build prints the block to add. The README shows the `vercel.json` equivalent.
+  `/__sdk/sandbox` under Vite's `base` (Netlify, Cloudflare Pages and Workers static assets). An app that ships its own
+  `_headers`, or builds with a relative `base`, gets no file and the build prints the header to add. The README shows the
+  `vercel.json` equivalent, and warns against wildcards over shared hosting domains.
 - The dev server warns, instead of failing, when `hostOrigins` is not set.
 
 ## 0.1.0-next.4
