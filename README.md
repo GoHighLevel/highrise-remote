@@ -266,7 +266,11 @@ The page carries a meta CSP (`default-src 'none'; script-src 'self'; worker-src 
 - `highriseRemote({ hostOrigins: ['https://app.gohighlevel.com'] })`: the sandbox ignores start messages from any other parent origin. `vite build` warns when it is not set.
 - A `frame-ancestors` header on `/__sdk/sandbox` listing the same origins: the browser refuses to load the sandbox anywhere else.
 
-If your app is opened from agency whitelabel domains, a fixed list cannot name them all; do not rely on cookies for your backend's session in that case (use `auth.signIn()`, whose session lives only in the worker), so a page that frames your sandbox gets nothing it could not already see with its own sign-in. App Studio sends `connect-src 'self'` on `/__sdk/worker.js` for the apps it hosts, and `frame-ancestors` only where its CRM origins are configured.
+If your app is opened from agency whitelabel domains, a fixed list cannot name them all; do not rely on cookies for your backend's session in that case (use `auth.signIn()`, whose session lives only in the worker), so a page that frames your sandbox gets nothing it could not already see with its own sign-in.
+
+**Launch tokens.** For whitelabel domains, the CRM loads the sandbox as `/__sdk/sandbox?launch=<token>`. The token is a short-lived (two minutes) EdDSA-signed JWT from HighLevel that names your app (`app`) and the origin of the CRM page that opened it (`parent`), which is either a HighLevel domain or the agency's own whitelabel domain. A host that checks the signature, the audience `highrise-remote-sandbox`, the app id and the expiry can answer with `frame-ancestors <parent>`, which is exact even on whitelabel domains.
+
+App Studio does this for the apps it hosts: it sends `connect-src 'self'` on `/__sdk/worker.js` and, for a valid launch token, `frame-ancestors <parent>` and `Cache-Control: no-store` on `/__sdk/sandbox`. Refusing a sandbox request without a valid token is being rolled out. Verifying launch tokens on your own hosting (public keys and a helper) is not available yet; until it is, use `hostOrigins` and a fixed `frame-ancestors` list.
 
 This package sends nothing to third parties. Telemetry is collected by the CRM host.
 
