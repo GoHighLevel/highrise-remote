@@ -1,8 +1,16 @@
 # Changelog
 
+## 1.0.0
+
+First public release, on npm (`npm install @gohighlevel/highrise-remote`). The code is the same as `0.1.0-next.5`.
+This is the first stable version: from here on, a breaking change needs a new major version.
+
+- Published to public npm instead of GitHub Packages. Earlier versions were pre-releases, published to GitHub Packages only.
+- `npm publish` runs lint, typecheck and the tests first (`prepublishOnly`).
+
 ## 0.1.0-next.5
 
-Security finding F1 (the sandbox accepted the start message from any parent page): the sandbox now fails closed.
+Security: the sandbox accepted the start message from any parent page; it now fails closed.
 Built against `@gohighlevel/highrise-remote-contract` 0.5.0 (contract 1.2.0, unchanged).
 
 **Breaking:** `highriseRemote()` without `hostOrigins` now fails `vite build`. Add your CRM origins:
@@ -22,12 +30,12 @@ Built against `@gohighlevel/highrise-remote-contract` 0.5.0 (contract 1.2.0, unc
 
 ## 0.1.0-next.4
 
-Built against `@gohighlevel/highrise-remote-contract` 0.5.0 (contract 1.2.0, unchanged). Security fixes from the
-pre-launch review, plus licensing.
+Built against `@gohighlevel/highrise-remote-contract` 0.5.0 (contract 1.2.0, unchanged). Security fixes, plus
+licensing.
 
-- Sign-in race (finding F2): a sign-in that finishes after the host bridge changed (`resetSession()`, or a new sign-in
+- Sign-in race: a sign-in that finishes after the host bridge changed (`resetSession()`, or a new sign-in
   started) is dropped instead of keeping its session token, and never overwrites or cancels a newer sign-in.
-- Sandbox framing (finding F1): `vite build` warns when the plugin's `hostOrigins` is unset, because the sandbox then
+- Sandbox framing: `vite build` warns when the plugin's `hostOrigins` is unset, because the sandbox then
   accepts any parent page. The README's hosting requirements describe the `frame-ancestors` header that limits which
   pages can embed the sandbox.
 - The package is licensed under MIT (`LICENSE`), and the README documents the layout tokens.
@@ -40,8 +48,7 @@ Built against `@gohighlevel/highrise-remote-contract` 0.5.0 (contract 1.2.0, unc
   from the core and `/vue` entries: the CRM's plans and checkout. Both resolve to the CRM's payload or reject with
   `ResellingError` (`name`, `code`, `message` only). Requests are checked with the contract parsers before they cross
   (only the declared fields are sent) and replies with `parseResellingReply`.
-- Hosts without the reselling bridge (before `@gohighlevel/highrise-remote-host` 0.1.0-next.4, or a CRM surface that
-  does not sell plans) reject with code `failed`, "Not available here.". No contract version gate: availability is
+- Hosts without the reselling bridge (an older CRM host, or a CRM surface that does not sell plans) reject with code `failed`, "Not available here.". No contract version gate: availability is
   the host's answer.
 - `HostBridge.reselling?: ResellingHostApi`; types `ResellingPlansRequest`, `ResellingCheckoutRequest`,
   `ResellingReply`, `ResellingErrorCode`, `ResellingHostApi` re-exported from the contract.

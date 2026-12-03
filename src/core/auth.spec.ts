@@ -132,7 +132,7 @@ describe('auth.signIn', () => {
   })
 })
 
-describe('a host bridge change while a sign-in is in flight (security finding F2)', () => {
+describe('a host bridge change while a sign-in is in flight (sign-in race)', () => {
   function deferred() {
     let resolve!: (response: Response) => void
     const promise = new Promise<Response>((r) => (resolve = r))

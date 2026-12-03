@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   commit-emails:
-    # Security finding F3: a public repository must not carry corporate email addresses in commit metadata.
+    # A public repository must not carry corporate email addresses in commit metadata.
     # Checks only the commits a pull request adds, so history rewritten before going public stays the baseline.
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
