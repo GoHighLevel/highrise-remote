@@ -1,8 +1,9 @@
 # Changelog
 
-## 0.1.0
+## 1.0.0
 
 First public release, on npm (`npm install @gohighlevel/highrise-remote`). The code is the same as `0.1.0-next.5`.
+This is the first stable version: from here on, a breaking change needs a new major version.
 
 - Published to public npm instead of GitHub Packages. Earlier versions were pre-releases, published to GitHub Packages only.
 - `npm publish` runs lint, typecheck and the tests first (`prepublishOnly`).
