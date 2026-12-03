@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.0
+
+First public release, on npm (`npm install @gohighlevel/highrise-remote`). The code is the same as `0.1.0-next.5`.
+
+- Published to public npm instead of GitHub Packages. Earlier versions were pre-releases, published to GitHub Packages only.
+- `npm publish` runs lint, typecheck and the tests first (`prepublishOnly`).
+
 ## 0.1.0-next.5
 
 Security finding F1 (the sandbox accepted the start message from any parent page): the sandbox now fails closed.
