@@ -288,13 +288,13 @@ A wildcard (`https://*.example.com`) admits every subdomain. Use one only for a 
 
 Add `'launch-token'` to `hostOrigins` (`highriseRemote({ hostOrigins: ['launch-token'] })`, exported as `LAUNCH_TOKEN`) and the sandbox also accepts the parent named in the token it was loaded with, and refuses every page when it was loaded without one. The sandbox reads the token but cannot check its signature, so add `'launch-token'` only when your hosting verifies the token and answers with `frame-ancestors <parent>`. With `'launch-token'`, the build writes no `_headers`: the header depends on the token.
 
-App Studio does this for the apps it hosts: its apps list `'launch-token'`, and it sends `connect-src 'self'` on `/__sdk/worker.js` and, for a valid launch token, `frame-ancestors <parent>` and `Cache-Control: no-store` on `/__sdk/sandbox`. Refusing a live app's sandbox without a valid token (403) is on in staging and is switched on in production at launch; draft previews, which the App Studio builder frames without a token, rely on the sandbox's own `hostOrigins` check. In the dev server nothing verifies launch tokens, so `'launch-token'` there only trusts the token's claim. Verifying launch tokens on your own hosting (public keys and a helper) is not available yet; until it is, use fixed `hostOrigins` and the `_headers` file.
+App Studio does this for the apps it hosts: its apps list `'launch-token'`, and it sends `connect-src 'self'` on `/__sdk/worker.js` and, for a valid launch token, `frame-ancestors <parent>` and `Cache-Control: no-store` on `/__sdk/sandbox`. In the dev server nothing verifies launch tokens, so `'launch-token'` there only trusts the token's claim. Verifying launch tokens on your own hosting (public keys and a helper) is not available yet; until it is, use fixed `hostOrigins` and the `_headers` file.
 
 This package sends nothing to third parties. Telemetry is collected by the CRM host.
 
 ## Protocol
 
-For host implementers (`@gohighlevel/highrise-remote-host`).
+For host implementers.
 
 1. The host posts `{ type: 'highrise-remote:init' }` (`INIT_MESSAGE`) with one `MessagePort` to the sandbox frame, addressed to the app origin. The relay accepts it only from `window.parent` (and, when set, from `hostOrigins`), validates it with `parseSandboxInitMessage`, refuses a `guestUrl`, and starts `./worker.js` as a module worker. Failures go to the parent as `{ type: 'highrise-remote:error', message }` (`ERROR_MESSAGE`), addressed to the init message's origin.
 2. The relay copies messages between the port and the worker. Over that port, `@quilted/threads` connects the host to the worker's exports:
@@ -406,7 +406,7 @@ Every tag also accepts `ariaLabel`, `ariaLabelledby`, `ariaDescribedby`, `elemen
 
 ## Example
 
-`examples/intake-page` is a full custom page: an intake form (`/`) with `hl-section`, `hl-grid`, `hl-form-item`, `hl-input`, `hl-select`, `hl-date-picker`, `hl-input-phone` and `hl-button`, and a list (`/today`) with `hl-data-table`, `hl-tabs` and `hl-avatar`. A small stand-in backend in `server/` answers `POST /auth/sso` and `/api/*` from the Vite dev and preview servers, so `auth.signIn()` and `auth.fetch()` run same-origin exactly as against a deployed app. Routes under `/scenarios/` break the rules on purpose for the host's integration suite (unknown tag and unsafe URLs; node flood and oversize message), and `HIGHRISE_FAKE_CONTRACT_VERSION=9.0.0 vite build` builds a worker that announces an unsupported contract.
+`examples/intake-page` is a full custom page: an intake form (`/`) with `hl-section`, `hl-grid`, `hl-form-item`, `hl-input`, `hl-select`, `hl-date-picker`, `hl-input-phone` and `hl-button`, and a list (`/today`) with `hl-data-table`, `hl-tabs` and `hl-avatar`. A small stand-in backend in `server/` answers `POST /auth/sso` and `/api/*` from the Vite dev and preview servers, so `auth.signIn()` and `auth.fetch()` run same-origin exactly as against a deployed app. Routes under `/scenarios/` break the rules on purpose, for host integration tests (unknown tag and unsafe URLs; node flood and oversize message), and `HIGHRISE_FAKE_CONTRACT_VERSION=9.0.0 vite build` builds a worker that announces an unsupported contract.
 
 ```bash
 npm run example:install                  # npm pack this repo and install the tarball into the example
@@ -415,13 +415,13 @@ npm run dev                              # http://localhost:5173/__sdk/sandbox, 
 npm run typecheck && npm test            # vue-tsc, and node --test for the stand-in backend
 ```
 
-The example installs the SDK from the packed tarball, not from source, so it runs what would be published. The host repo's integration suite (`highrise-remote-host`, `playground/e2e`) renders it with real HighRise. Releases are published to public npm (`publishConfig` pins `https://registry.npmjs.org/` with public access), the same way as `@gohighlevel/marketplace-cli`: plain semver versions on the `latest` tag, a `vX.Y.Z` git tag and a GitHub Release for each. `prepublishOnly` runs lint, typecheck and the tests, and `prepack` builds, so `npm publish` always ships a fresh, checked build. Versions up to `0.1.0-next.5` were pre-releases on GitHub Packages only.
+The example installs the SDK from the packed tarball, not from source, so it runs what would be published. Releases are published to public npm (`publishConfig` pins `https://registry.npmjs.org/` with public access), the same way as `@gohighlevel/marketplace-cli`: plain semver versions on the `latest` tag, a `vX.Y.Z` git tag and a GitHub Release for each. `prepublishOnly` runs lint, typecheck and the tests, and `prepack` builds, so `npm publish` always ships a fresh, checked build. Versions up to `0.1.0-next.5` were pre-releases on GitHub Packages only.
 
-Verified there: the dev-server module worker path (`/__sdk/worker.js` served through Vite's transform pipeline, with HMR client code inside the worker) works in Chromium, and the built `worker.js` (58.7 KB gzip for this example) works from `vite preview`.
+The dev-server module worker path (`/__sdk/worker.js` served through Vite's transform pipeline, with HMR client code inside the worker) works in Chromium, and the built `worker.js` (58.7 KB gzip for this example) works from `vite preview`.
 
 ## Sessions
 
-The sign-in session lives in the worker's memory. The host starts a new worker for every mount and for Retry after a can't-load, so the first `auth.fetch()` after that signs in again by itself (one more `POST /auth/sso`). Nothing breaks for the user; the integration suite checks that a page loads its data after Retry. A second `render` on the same worker with a different host bridge also starts without a session, so one host's session never serves another.
+The sign-in session lives in the worker's memory. The host starts a new worker for every mount and for Retry after a can't-load, so the first `auth.fetch()` after that signs in again by itself (one more `POST /auth/sso`). Nothing breaks for the user; host integration tests check that a page loads its data after Retry. A second `render` on the same worker with a different host bridge also starts without a session, so one host's session never serves another.
 
 ## Develop
 
@@ -433,5 +433,5 @@ npm test               # or npm run test:coverage
 npm run build
 npm run build:relay    # after changing src/sandbox/relay.ts
 npm run docs:catalogue # after updating the contract
-npm run example:install # after changing src/, before running the example or the host's integration suite
+npm run example:install # after changing src/, before running the example
 ```

@@ -37,7 +37,7 @@ export interface HighriseRemoteOptions {
   /** The file that calls `createRemoteApp`, relative to the Vite root. Defaults to `src/main.ts`, then `src/main.js`. */
   readonly entry?: string
   /**
-   * Who may start the app. Required for `vite build` (security finding F1): the sandbox refuses every parent that is
+   * Who may start the app. Required for `vite build`: the sandbox refuses every parent that is
    * not listed. Entries are CRM origins (for example `https://app.gohighlevel.com`, or `https://*.gohighlevel.com` for
    * its subdomains), and optionally `'launch-token'`
    * ({@link LAUNCH_TOKEN}): also accept the parent named by the launch token the CRM loads the sandbox with. Use

@@ -43,7 +43,7 @@ describe('highriseRemote build', () => {
     expect(html).toContain(`data-host-origins="${HOST}"`)
   })
 
-  it('emits a _headers file that limits who can embed the sandbox to the host origins (security finding F1)', () => {
+  it('emits a _headers file that limits who can embed the sandbox to the host origins', () => {
     expect(read('inline', '_headers')).toBe(
       `/__sdk/sandbox\n  Content-Security-Policy: frame-ancestors ${HOST}\n` +
         `/__sdk/sandbox.html\n  Content-Security-Policy: frame-ancestors ${HOST}\n`,
@@ -134,7 +134,7 @@ describe('highriseRemote options', () => {
     expect(warn).toHaveBeenCalledWith(expect.stringMatching(/isCustomElement/))
   })
 
-  it.each([undefined, []])('fails a build without hostOrigins (%p): the sandbox would refuse every page (security finding F1)', (hostOrigins) => {
+  it.each([undefined, []])('fails a build without hostOrigins (%p): the sandbox would refuse every page', (hostOrigins) => {
     const hook = highriseRemote(hostOrigins ? { hostOrigins } : {}).configResolved as (config: ResolvedConfig) => void
     expect(() =>
       hook({ plugins: [], root: FIXTURE, logger: { warn: vi.fn() } as unknown as Logger, command: 'build', build: {} } as unknown as ResolvedConfig),

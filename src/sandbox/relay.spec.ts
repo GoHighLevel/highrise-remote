@@ -130,7 +130,7 @@ describe('sandbox relay', () => {
     expect(relay.workers).toHaveLength(1)
   })
 
-  describe('who may start the app (security finding F1)', () => {
+  describe('who may start the app (sandbox framing)', () => {
     const AGENCY = 'https://app.agency.com'
     const MARKETPLACE = 'https://marketplace.gohighlevel.com'
     const start = (relay: Harness, origin: string) =>

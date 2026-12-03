@@ -53,7 +53,7 @@ export interface RelayOptions {
   readonly workerUrl: string
   /**
    * CRM origins allowed to start the app (`https://app.example.com`, or `https://*.example.com` for its subdomains), and
-   * optionally {@link LAUNCH_TOKEN}. Empty refuses every parent (fail closed, security finding F1).
+   * optionally {@link LAUNCH_TOKEN}. Empty refuses every parent (fail closed).
    */
   readonly hostOrigins: readonly string[]
   /** The `parent` claim of the page's launch token, or null when it was loaded without one. */
