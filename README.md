@@ -4,6 +4,30 @@ Build a HighLevel custom page as a Vue 3 app that the CRM draws with its own Hig
 
 Your app runs in a sandboxed Web Worker. It has no DOM and no CSS. It describes the screen with `hl-*` tags such as `<hl-button>` and `<hl-data-table>`. The CRM receives that tree and renders real HighRise components with the CRM's theme, fonts, locale and whitelabel. Your app still calls its own backend, same-origin, with a session from the CRM's SSO payload.
 
+## Before you start
+
+**Availability:** The CRM renders a custom page as a remote app only for apps built and hosted in HighLevel App Studio. A custom page registered in the developer portal opens as a standard iframe page.
+
+**Requirements:**
+
+| Requirement | Details |
+| --- | --- |
+| Node.js | 22.12 or later |
+| Vue | 3.5 or later |
+| Vite | 5 or later, with `@vitejs/plugin-vue` |
+| vue-router | 4, for apps with more than one route |
+| HighLevel marketplace app | With a Shared Secret: **Advanced Settings → Auth → Shared Secret → Generate**. See [User Context in Marketplace Apps](https://marketplace.gohighlevel.com/docs/other/user-context-marketplace-apps). |
+| Backend | Served from the same origin as the app, with a sign-in endpoint. See [Your backend: sign-in](#your-backend-sign-in). |
+
+## Quickstart
+
+1. Install the packages. See [Install](#install).
+2. Add the Vite plugin with the CRM origins. See [Set up](#set-up).
+3. Create `src/main.ts` and the pages, using only `hl-*` tags. See [A full custom page](#a-full-custom-page) and [Rules for remote UI](#rules-for-remote-ui).
+4. Add `POST /auth/sso` and session checks to the backend. See [Your backend: sign-in](#your-backend-sign-in).
+5. Run `vite build` and deploy `dist/` with the required headers. See [Hosting requirements](#hosting-requirements).
+6. Open the custom page in the CRM. If the page does not load, see [Troubleshooting](#troubleshooting).
+
 ## Install
 
 ```bash
@@ -165,6 +189,122 @@ function openContact(event: CustomEvent<Contact>) {
 
 `src/pages/ContactPage.vue` reads `useRoute().params.id` and calls ``auth.fetch(`/api/contacts/${id}`)`` the same way.
 
+## Your backend: sign-in
+
+`auth.signIn()` sends `POST /auth/sso` to the app's origin with the body `{ "ssoPayload": "<encrypted string>" }`. The first `auth.fetch()` calls `auth.signIn()` automatically.
+
+`ssoPayload` is the same encrypted user context a standard custom page receives. For its fields (`userId`, `companyId`, `activeLocation`, `role` and others), see [User Context in Marketplace Apps](https://marketplace.gohighlevel.com/docs/other/user-context-marketplace-apps).
+
+### Implement `POST /auth/sso`
+
+1. Decrypt `ssoPayload` with the app's Shared Secret.
+2. Confirm that the app is installed for the payload's company or location, using the app's own install records.
+3. Create a session token that holds the user, company and location.
+4. Respond with `{ "token": "<session token>", "expiresIn": <seconds> }`.
+
+**Important:** The payload is encrypted, not signed. Do not grant access on decryption alone. Always complete step 2.
+
+### Protect the API routes
+
+1. Read the token from the `Authorization: Bearer <token>` header that `auth.fetch()` sends.
+2. Verify the token on every `/api/*` route.
+3. Take the user, company and location from the verified token. Never take them from the request body, query or path.
+
+**Note:** The SDK keeps the token in the worker's memory and reuses it until `expiresIn` passes, then signs in again. A `401` from an API route is returned to the app code as a normal response.
+
+### Example (Node.js, Express)
+
+```bash
+npm install express crypto-js jose
+```
+
+```js
+// server.mjs
+import express from 'express'
+import CryptoJS from 'crypto-js'
+import { SignJWT, jwtVerify } from 'jose'
+
+const SHARED_SECRET = process.env.GHL_APP_SHARED_SECRET // Advanced Settings → Auth → Shared Secret
+const SESSION_KEY = new TextEncoder().encode(process.env.SESSION_KEY) // a random secret of at least 32 bytes
+const SESSION_SECONDS = 3600
+const CRM_ORIGINS = 'https://app.gohighlevel.com' // the same origins as hostOrigins
+
+const app = express()
+app.use(express.json({ limit: '64kb' }))
+
+// Required headers. See "Hosting requirements".
+app.get(['/__sdk/sandbox', '/__sdk/sandbox.html'], (req, res, next) => {
+  res.set('Content-Security-Policy', `frame-ancestors ${CRM_ORIGINS}`)
+  next()
+})
+app.get('/__sdk/worker.js', (req, res, next) => {
+  res.set('Content-Security-Policy', "connect-src 'self'")
+  next()
+})
+app.use(express.static('dist', { extensions: ['html'] }))
+
+function decryptUserData(ssoPayload) {
+  const text = CryptoJS.AES.decrypt(ssoPayload, SHARED_SECRET).toString(CryptoJS.enc.Utf8)
+  return JSON.parse(text)
+}
+
+app.post('/auth/sso', async (req, res) => {
+  const ssoPayload = req.body?.ssoPayload
+  if (typeof ssoPayload !== 'string') return res.status(400).json({ error: 'Missing ssoPayload' })
+
+  let user
+  try {
+    user = decryptUserData(ssoPayload)
+  } catch {
+    return res.status(401).json({ error: 'Invalid SSO payload' })
+  }
+
+  const locationId = user.activeLocation ?? null
+  if (!user.userId || !user.companyId || !(await isInstalled(user.companyId, locationId))) {
+    return res.status(401).json({ error: 'The app is not installed here' })
+  }
+
+  const token = await new SignJWT({ companyId: user.companyId, locationId })
+    .setProtectedHeader({ alg: 'HS256' })
+    .setSubject(user.userId)
+    .setIssuedAt()
+    .setExpirationTime(`${SESSION_SECONDS}s`)
+    .sign(SESSION_KEY)
+  res.json({ token, expiresIn: SESSION_SECONDS })
+})
+
+async function requireSession(req, res, next) {
+  const token = (req.get('Authorization') ?? '').replace(/^Bearer /, '')
+  try {
+    const { payload } = await jwtVerify(token, SESSION_KEY, { algorithms: ['HS256'] })
+    req.session = { userId: payload.sub, companyId: payload.companyId, locationId: payload.locationId }
+    next()
+  } catch {
+    res.status(401).json({ error: 'Sign in again' })
+  }
+}
+
+app.get('/api/contacts', requireSession, async (req, res) => {
+  res.json(await listContacts(req.session.locationId)) // scoped to the signed-in location
+})
+
+app.listen(process.env.PORT ?? 3000)
+```
+
+Replace the placeholders:
+
+| Placeholder | Replace with |
+| --- | --- |
+| `isInstalled(companyId, locationId)` | A lookup in the app's own install records, for example the records saved from the app's install webhook or OAuth flow. |
+| `listContacts(locationId)` | The app's own data access, filtered by the location from the session. |
+| `GHL_APP_SHARED_SECRET`, `SESSION_KEY` | Values from environment variables or a secret manager. Never commit them. |
+
+**Security checklist:**
+
+- Never log `ssoPayload`, the decrypted user context or session tokens.
+- Serve the app and the backend over HTTPS only.
+- Rotate the Shared Secret if it is exposed.
+
 ## Rules for remote UI
 
 - Use only the tags in the [tag catalogue](#tag-catalogue), plus your own Vue components built from them. Other `hl-*` tags are dropped by the CRM and reported. Check new tags first with `host.supports('hl-…')`.
@@ -172,6 +312,7 @@ function openContact(event: CustomEvent<Contact>) {
 - `style` and `class` are reserved names. Writing them does not break the app (`v-show` and `:style` work): the host applies `display: none` from `v-show` and ignores other values today.
 - No DOM APIs (`document`, `window.parent`, `localStorage`, `v-html`). The app runs in a worker.
 - Event payloads arrive in `event.detail`. `v-model` does not work on `hl-*` tags; bind `:value` and listen to `@update-value`, for example `@update-value="name = $event.detail"`.
+- Write props in camelCase, exactly as the [tag catalogue](#tag-catalogue) lists them (`ariaLabel`, `maxWidth`).
 - Props carry plain data only (strings, numbers, booleans, arrays, plain objects). Functions, VNodes and DOM nodes are dropped and reported; Dates are sent as ISO strings.
 - Value shapes: `hl-select`, `hl-advanced-select`, `hl-checkbox-group` and `hl-radio-group` `options` are `[{ label, value, description?, disabled? }]`; `hl-tree-select`, `hl-dropdown` and `hl-menu` options use `key` instead of `value` and may have `children`; `hl-data-table` `columns` is `[{ key, title, type? }]` with `type` one of `text`, `tag`, `date`, `currency`; `hl-tabs` `items` is `[{ value, label, disabled? }]` (render the panel for `value` yourself); `hl-breadcrumb` `items` is `[{ label, href? }]`; `hl-progress-steps` `steps` is `[{ title, subtitle?, status? }]`.
 - Dates and times are local strings: `hl-date-picker` `'YYYY-MM-DD'` (`type="daterange"`: `['YYYY-MM-DD', 'YYYY-MM-DD']`), `hl-time-picker` `'HH:mm'`, `hl-date-time-picker` `'YYYY-MM-DDTHH:mm'`. `hl-slider` with `range` takes and sends `[from, to]`. Colours are hex, `rgb()` or `hsl()` strings.
@@ -280,7 +421,10 @@ The page carries a meta CSP (`default-src 'none'; script-src 'self'; worker-src 
 }
 ```
 
-If your app is opened from agency whitelabel domains, a fixed list cannot name them all; do not rely on cookies for your backend's session in that case (use `auth.signIn()`, whose session lives only in the worker), so a page that frames your sandbox gets nothing it could not already see with its own sign-in.
+**Limitation: whitelabel domains.** The sandbox accepts only the origins listed in `hostOrigins`. A CRM opened on an agency's own domain is refused unless that domain is listed. Launch-token verification for self-hosted apps is not available yet. See **Launch tokens** below.
+
+- List each known whitelabel origin in `hostOrigins` and in the `frame-ancestors` header.
+- Do not use cookies for the backend session. Use `auth.signIn()`: its session exists only in the worker, so a page that frames the sandbox cannot use it.
 
 A wildcard (`https://*.example.com`) admits every subdomain. Use one only for a domain you control: `https://*.vercel.app` or `https://*.github.io` would admit any site anyone can host there.
 
@@ -292,16 +436,56 @@ App Studio does this for the apps it hosts: its apps list `'launch-token'`, and 
 
 This package sends nothing to third parties. Telemetry is collected by the CRM host.
 
-## Protocol
+## Troubleshooting
 
-For host implementers.
+| Symptom | Cause | Fix |
+| --- | --- | --- |
+| `vite build` fails with `highriseRemote: hostOrigins is not set` | `hostOrigins` is missing or empty. | Add the CRM origins: `highriseRemote({ hostOrigins: ['https://app.gohighlevel.com'] })`. |
+| `vite build` fails with `hostOrigins must be origins like https://app.gohighlevel.com` | An entry has a path, a trailing slash, uppercase letters or `http://`. | Use `https://` plus the host only, for example `https://app.gohighlevel.com`. |
+| The build warns `@vitejs/plugin-vue not found` | `vue()` is missing from the Vite plugins. | Add `vue()` before `highriseRemote()`. |
+| The build warns `Your app ships its own _headers` | The app has its own `_headers` file. | Add the printed `frame-ancestors` block to that file. |
+| The build warns `Dropped <file>.css` | The app imports CSS. | Remove the CSS. Use layout tokens. See [Layout tokens](#layout-tokens). |
+| The page does not load in the CRM | The sandbox refused the CRM page: its origin is not in `hostOrigins`, the `frame-ancestors` header does not list it, or `/__sdk/sandbox` is not served. | Open `https://<your app>/__sdk/sandbox` directly and confirm that it loads. Check the browser console for `frame-ancestors` errors. Add the missing origin to both `hostOrigins` and the header. |
+| The page loads on `app.gohighlevel.com` but not on an agency's whitelabel domain | The whitelabel domain is not in `hostOrigins`. | See **Limitation: whitelabel domains** in [Hosting requirements](#hosting-requirements). |
+| `Sign-in failed: HTTP <status>` | `POST /auth/sso` rejected the request. | Check the Shared Secret, the install check and the backend logs. See [Your backend: sign-in](#your-backend-sign-in). |
+| `Sign-in failed: no token in the response` | The response from `/auth/sso` has no `token`. | Respond with `{ "token": "...", "expiresIn": <seconds> }`. |
+| `auth.fetch only calls the app's own backend` | `auth.fetch()` was given a URL on another origin, or outside the app base. | Call paths on the app's own backend, such as `/api/items`. Call other services from the backend. |
+| `The remote runtime is already running` | `createRemoteApp()` was called more than once. | Call `createRemoteApp()` once, in `src/main.ts`. |
+| A tag or prop does not appear | The tag is not in the catalogue, the CRM's HighRise is older than the tag's **Since** version, or the value is not plain data. | Use tags from the [Tag catalogue](#tag-catalogue). Check `host.supports(tag)`. Pass plain data only. The CRM reports dropped tags and values as app errors. |
 
-1. The host posts `{ type: 'highrise-remote:init' }` (`INIT_MESSAGE`) with one `MessagePort` to the sandbox frame, addressed to the app origin. The relay accepts it only from `window.parent` (and, when set, from `hostOrigins`), validates it with `parseSandboxInitMessage`, refuses a `guestUrl`, and starts `./worker.js` as a module worker. Failures go to the parent as `{ type: 'highrise-remote:error', message }` (`ERROR_MESSAGE`), addressed to the init message's origin.
-2. The relay copies messages between the port and the worker. Over that port, `@quilted/threads` connects the host to the worker's exports:
-   - `render(connection, api)` resolves to `{ rootId, contractVersion }` (`RenderResult`; `contractVersion` is the guest's `CONTRACT_VERSION`, and the host decides compatibility). `api` is `HostRenderApi`: `context` (checked with `parseRemoteContext`), `host: { contractVersion, supportedTags }` (`HostAnnouncement`, used by `host.supports`), `bridge?: { getUserData?(), appUtils?, ui?, reselling? }` (`HostBridge`, `AppUtilsHostApi`, `UiHostApi`: `notify(options)`, `loadingBarStart()`, `loadingBarFinish()`, `loadingBarError()`, each resolving `true` or `false`; `ResellingHostApi` from the contract: `getPlans(request)`, `openCheckout(request)`, each resolving `{ payload }` or `{ error: { code, message } }`), `route?` (checked with `parseRoutePath`), `onRouteChange?(path)` and `reportError?(message)`.
-   - `unmount(rootId)`, `updateContext(patch)` (checked with `parseContextPatch`), `navigate(rootId, path)` (checked with `parseRoutePath`).
-3. Element tree mutations are batched once per tick; remote method calls go straight through.
-4. The guest sends the host only render results, the element tree, route paths and error text: render errors, and values the wire guard dropped (once per path). Framework warnings stay in the worker console.
+## Sessions
+
+The sign-in session lives in the worker's memory. The host starts a new worker for every mount and for Retry after a can't-load, so the first `auth.fetch()` after that signs in again by itself (one more `POST /auth/sso`). Nothing breaks for the user; host integration tests check that a page loads its data after Retry. A second `render` on the same worker with a different host bridge also starts without a session, so one host's session never serves another.
+
+## Terms
+
+| Term | Meaning |
+| --- | --- |
+| Remote app | An app whose code runs in a sandboxed Web Worker while the CRM draws its UI. |
+| Sandbox | The hidden page at `/__sdk/sandbox` that the CRM loads to start the app's worker. |
+| Host | The CRM page that loads the sandbox and renders the app's `hl-*` tags. |
+| HighRise | HighLevel's design system. The CRM renders each `hl-*` tag with a HighRise component. |
+| HighRise version | The HighRise version used by the CRM. The **Since** column in the tag catalogue gives the first HighRise version that renders a tag. |
+| Contract | The list of tags, props, events, slots and methods that the app and the CRM both accept. `host.contractVersion` gives the CRM's contract version. |
+| Look kit | Ready-made page-state tags: `hl-status-tag`, `hl-empty-state`, `hl-error-state`, `hl-loading-skeleton`, `hl-stat-tile`, `hl-filter-tabs`, `hl-save-bar`, `hl-setup-checklist`. |
+| Launch token | A short-lived signed token that names the app and the CRM page that opened it. See [Hosting requirements](#hosting-requirements). |
+
+## Checklist for AI coding assistants
+
+Apply these rules when generating code with this SDK:
+
+1. Use only tags from the [Tag catalogue](#tag-catalogue). Do not invent tags or props.
+2. Write props exactly as the catalogue lists them, in camelCase (`ariaLabel`, `maxWidth`).
+3. Do not write CSS, `<style>` blocks, `class` or `style` styling. Use layout tokens.
+4. Do not use DOM APIs (`document`, `window`, `localStorage`, `v-html`).
+5. Do not use `v-model` on `hl-*` tags. Bind `:value` and handle `@update-value` with `$event.detail`.
+6. Pass plain data only in props: strings, numbers, booleans, arrays and plain objects.
+7. Call the backend with `auth.fetch()` and relative paths such as `/api/items`.
+8. Handle loading, empty and error states with the look kit tags.
+9. Give every icon-only button, icon, image and table an `ariaLabel`.
+10. Call `createRemoteApp()` once, in `src/main.ts`.
+11. Never print, log or render `auth.getUserData()`.
+12. On the backend, follow [Your backend: sign-in](#your-backend-sign-in), including the install check.
 
 ## Tag catalogue
 
@@ -404,34 +588,6 @@ Every tag also accepts `ariaLabel`, `ariaLabelledby`, `ariaDescribedby`, `elemen
 
 <!-- tag-catalogue:end -->
 
-## Example
+## Contributing
 
-`examples/intake-page` is a full custom page: an intake form (`/`) with `hl-section`, `hl-grid`, `hl-form-item`, `hl-input`, `hl-select`, `hl-date-picker`, `hl-input-phone` and `hl-button`, and a list (`/today`) with `hl-data-table`, `hl-tabs` and `hl-avatar`. A small stand-in backend in `server/` answers `POST /auth/sso` and `/api/*` from the Vite dev and preview servers, so `auth.signIn()` and `auth.fetch()` run same-origin exactly as against a deployed app. Routes under `/scenarios/` break the rules on purpose, for host integration tests (unknown tag and unsafe URLs; node flood and oversize message), and `HIGHRISE_FAKE_CONTRACT_VERSION=9.0.0 vite build` builds a worker that announces an unsupported contract.
-
-```bash
-npm run example:install                  # npm pack this repo and install the tarball into the example
-cd examples/intake-page
-npm run dev                              # http://localhost:5173/__sdk/sandbox, for a host to load
-npm run typecheck && npm test            # vue-tsc, and node --test for the stand-in backend
-```
-
-The example installs the SDK from the packed tarball, not from source, so it runs what would be published. Releases are published to public npm (`publishConfig` pins `https://registry.npmjs.org/` with public access), the same way as `@gohighlevel/marketplace-cli`: plain semver versions on the `latest` tag, a `vX.Y.Z` git tag and a GitHub Release for each. `prepublishOnly` runs lint, typecheck and the tests, and `prepack` builds, so `npm publish` always ships a fresh, checked build. Versions up to `0.1.0-next.5` were pre-releases on GitHub Packages only.
-
-The dev-server module worker path (`/__sdk/worker.js` served through Vite's transform pipeline, with HMR client code inside the worker) works in Chromium, and the built `worker.js` (58.7 KB gzip for this example) works from `vite preview`.
-
-## Sessions
-
-The sign-in session lives in the worker's memory. The host starts a new worker for every mount and for Retry after a can't-load, so the first `auth.fetch()` after that signs in again by itself (one more `POST /auth/sso`). Nothing breaks for the user; host integration tests check that a page loads its data after Retry. A second `render` on the same worker with a different host bridge also starts without a session, so one host's session never serves another.
-
-## Develop
-
-```bash
-npm ci
-npm run lint
-npm run typecheck
-npm test               # or npm run test:coverage
-npm run build
-npm run build:relay    # after changing src/sandbox/relay.ts
-npm run docs:catalogue # after updating the contract
-npm run example:install # after changing src/, before running the example
-```
+To build this package, run the example app or implement a host, see [CONTRIBUTING.md](CONTRIBUTING.md).
