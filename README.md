@@ -6,8 +6,6 @@ Your app runs in a sandboxed Web Worker. It has no DOM and no CSS. It describes 
 
 ## Before you start
 
-**Availability:** The CRM renders a custom page as a remote app only for apps built and hosted in HighLevel App Studio. A custom page registered in the developer portal opens as a standard iframe page.
-
 **Requirements:**
 
 | Requirement | Details |
@@ -588,6 +586,9 @@ Every tag also accepts `ariaLabel`, `ariaLabelledby`, `ariaDescribedby`, `elemen
 
 <!-- tag-catalogue:end -->
 
-## Contributing
+## Maintenance
 
-To build this package, run the example app or implement a host, see [CONTRIBUTING.md](CONTRIBUTING.md).
+HighLevel maintains this package. The repository does not accept external pull requests or contributions.
+
+- For help building a custom page, see the [HighLevel developer docs](https://marketplace.gohighlevel.com/docs).
+- For the maintainers' build, example app and host protocol notes, see [CONTRIBUTING.md](CONTRIBUTING.md).

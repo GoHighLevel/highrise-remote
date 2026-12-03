@@ -1,6 +1,10 @@
 # Contributing
 
-This guide covers building this package, running the example app and the protocol between the SDK and a host. To build an app with the SDK, see [README.md](README.md).
+HighLevel maintains this repository. It does not accept external pull requests or contributions. Pull requests from outside HighLevel are closed without review.
+
+To build an app with the SDK, see [README.md](README.md).
+
+The rest of this file is for HighLevel maintainers: building this package, running the example app and the protocol between the SDK and a host.
 
 ## Develop
 
